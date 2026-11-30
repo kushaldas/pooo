@@ -1,0 +1,41 @@
+details { border: 1px solid var(--table-border-color); border-radius: 6px; padding: .8rem 1rem; margin: 1.2rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+details[open] summary { margin-bottom: 1rem; }
+@media print { details { break-inside: avoid; } }
+
+/* mdBook wraps each table in a horizontal scroller. Keep columns readable
+   when the reading pane is too narrow to show the whole comparison. */
+.content main table { width: 100%; }
+.content main th, .content main td {
+    min-width: 11ch;
+    padding: .45em .65em;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: normal;
+}
+.content main td code { white-space: nowrap; }
+.source-map { padding-left: 1.4em; }
+.source-map li { margin-bottom: .65em; overflow-wrap: anywhere; }
+.source-map code { white-space: normal; overflow-wrap: anywhere; }
+.source-map { list-style-type: none; padding-left: 0; }
+
+/* Generated gutter text leaves shell commands and policy files copyable. */
+.numbered-policy pre > code[data-line-numbers] {
+    position: relative;
+    padding-inline-start: 4.5ch;
+    white-space: pre;
+}
+.numbered-policy code[data-line-numbers]::before {
+    content: attr(data-line-numbers);
+    content: attr(data-line-numbers) / "";
+    position: absolute;
+    inset-inline-start: .5ch;
+    width: 3ch;
+    box-sizing: border-box;
+    padding-inline-end: .5ch;
+    border-inline-end: 1px solid var(--table-border-color);
+    text-align: right;
+    color: var(--sidebar-fg);
+    user-select: none;
+    pointer-events: none;
+}

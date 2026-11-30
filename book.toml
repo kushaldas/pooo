@@ -1,0 +1,19 @@
+[book]
+title = "Containing a Compromised Web Application"
+description = "AlmaLinux 10, rootless Podman, Quadlet, and SELinux MCS — a practical training course"
+authors = ["Kushal Das"]
+language = "en"
+src = "src"
+
+[build]
+build-dir = "book"
+
+[output.html]
+default-theme = "light"
+preferred-dark-theme = "navy"
+additional-css = ["theme/training.css"]
+additional-js = ["theme/policy-lines.js"]
+
+[output.html.fold]
+enable = true
+level = 1

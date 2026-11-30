@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -eu
+[[ $(id -un) == barnbarn ]] || exit 3
+export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+cd /home/barnbarn
+exec bash code/scripts/lab-ops.sh monitor

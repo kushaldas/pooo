@@ -1,0 +1,5 @@
+FROM localhost/training-web:lab
+USER 0
+RUN apt-get update && apt-get install -y --no-install-recommends less && rm -rf /var/lib/apt/lists/*
+ENV LESSSECURE=1
+USER 10001:10001

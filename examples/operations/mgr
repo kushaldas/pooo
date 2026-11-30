@@ -1,0 +1,3 @@
+#!/bin/sh
+# Address barnbarn's systemd user manager from the root login.
+exec /usr/bin/systemctl --user --machine=barnbarn@.host "$@"

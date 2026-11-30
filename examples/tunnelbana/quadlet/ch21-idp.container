@@ -1,0 +1,37 @@
+[Unit]
+Description=Chapter 21 idp
+
+[Container]
+ContainerName=ch21-idp
+Image=docker.io/kushaldas/django-idp:0.2.0
+Pull=never
+Network=ch21-login.network
+NetworkAlias=idp.pooo.test
+PublishPort=127.0.0.1:18444:18444
+UserNS=keep-id:uid=10001,gid=10001
+User=10001:10001
+Volume=%h/ch21-login/keys/idp:/lab:ro,Z
+ReadOnly=true
+ReadOnlyTmpfs=false
+DropCapability=all
+NoNewPrivileges=true
+PidsLimit=160
+PodmanArgs=--memory=512m --cpus=1 --http-proxy=false
+Tmpfs=/tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
+EnvironmentFile=%h/ch21-login/keys/idp.env
+Environment=DJANGO_ALLOWED_HOSTS=idp.pooo.test SAML_IDP_BASE_URL=https://idp.pooo.test:18444 SAML_IDP_SCOPE=pooo.test
+Environment=SAML_IDP_KEY=/lab/sp.key SAML_IDP_CERT=/lab/sp.crt SAML_IDP_METADATA_DIR=/metadata
+Volume=%h/ch21-login/idp-data:/app/data:Z,rw,noexec,nosuid,nodev
+Volume=%h/ch21-login/metadata:/metadata:Z,ro
+Volume=/var/lib/ch21-tunnelbana/idp-python:/usr/bin/python3.13:ro
+Volume=%h/code/examples/tunnelbana/start-idp.py:/app/ch21-start.py:Z,ro
+SecurityLabelType=ch21_idp_t
+Entrypoint=/app/.venv/bin/python
+Exec=/app/ch21-start.py config.wsgi:application --bind 0.0.0.0:18444 --no-control-socket --workers 1 --certfile /lab/tls.crt --keyfile /lab/tls.key
+[Service]
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

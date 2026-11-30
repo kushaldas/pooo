@@ -1,0 +1,30 @@
+[Unit]
+Description=Chapter 21 rp
+
+[Container]
+ContainerName=ch21-rp
+Image=localhost/ch21-rp:lab
+Pull=never
+Network=ch21-login.network
+NetworkAlias=rp.pooo.test
+PublishPort=127.0.0.1:18445:18445
+UserNS=keep-id:uid=10001,gid=10001
+User=10001:10001
+Volume=%h/ch21-login/keys/rp:/lab:ro,Z
+Volume=/var/lib/ch21-tunnelbana/rp-python:/usr/local/bin/python3.13:ro
+SecurityLabelType=ch21_rp_t
+ReadOnly=true
+ReadOnlyTmpfs=false
+DropCapability=all
+NoNewPrivileges=true
+PidsLimit=160
+PodmanArgs=--memory=512m --cpus=1 --http-proxy=false
+Tmpfs=/tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
+
+[Service]
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,29 @@
+[Unit]
+Description=Chapter 20 counter web
+Requires=ch20-db.service
+After=ch20-db.service
+
+[Container]
+Image=localhost/ch20-web:lab
+Pull=never
+ContainerName=ch20-web
+User=10001:10001
+SecurityLabelType=ch20_python_t
+Volume=/var/tmp/ch20-programs/python:/opt/ch20-python:ro
+Network=ch20-front.network
+Network=ch20-back.network
+PublishPort=127.0.0.1:18082:8080
+Secret=ch20-password,target=counter-password,uid=10001,gid=10001,mode=0400
+Entrypoint=/opt/ch20-python
+Exec=-B /app/counter.py
+ReadOnly=true
+ReadOnlyTmpfs=false
+Tmpfs=/tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+DropCapability=all
+NoNewPrivileges=true
+PidsLimit=64
+PodmanArgs=--image-volume=ignore --memory=256m --cpus=0.5 --http-proxy=false
+
+[Service]
+Restart=on-failure
+RestartSec=2

@@ -1,0 +1,9 @@
+#!/bin/sh
+# The course uses an explicit shell for exercises spanning several commands.
+exec /usr/sbin/runuser -u barnbarn -- /bin/sh -ec '
+    cd "$HOME"
+    export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+    if [ "$#" -eq 0 ]; then set -- /bin/bash -i; fi
+    exec "$@"
+' barnbarn-run "$@"

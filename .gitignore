@@ -1,0 +1,16 @@
+/book/
+/dist/
+__pycache__/
+*.pyc
+/.local/
+/host-inventory.txt
+/examples/go/web
+
+.venv/
+.pytest_cache/
+.password
+
+._*
+.DS_Store
+/.envrc
+/.direnv/

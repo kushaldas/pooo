@@ -1,0 +1,7 @@
+[Unit]
+Description=Remove expired training image references
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash %h/code/scripts/lab-ops.sh cleanup
+TimeoutStartSec=5min

@@ -1,0 +1,36 @@
+base_url = "https://proxy.pooo.test:18443"
+attributes = "/app/config/attributes.toml"
+state_encryption_key = "${TUNNELBANA_STATE_KEY}"
+cookie_secure = true
+cookie_same_site = "None"
+
+[tls]
+cert_path = "/lab/tls.crt"
+key_path = "/lab/tls.key"
+
+[[frontend]]
+type = "oidc"
+name = "OIDC"
+[frontend.config]
+signing_key_path = "/lab/oidc.key"
+signing_algorithm = "ES256"
+signing_key_id = "ch21-oidc"
+
+[[frontend.config.clients]]
+client_id = "ch21-flask"
+client_secret = "${CH21_CLIENT_SECRET}"
+redirect_uris = ["https://rp.pooo.test:18445/authorize"]
+response_types = ["code"]
+token_endpoint_auth_method = "client_secret_basic"
+
+[[backend]]
+type = "saml2"
+name = "Saml2"
+[backend.config]
+sp_key_path = "/lab/sp.key"
+sp_cert_path = "/lab/sp.crt"
+idp_entity_id = "https://idp.pooo.test:18444/idp/metadata"
+idp_sso_url = "https://idp.pooo.test:18444/idp/sso/"
+idp_cert_path = "/lab/idp.crt"
+name_id_format = "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent"
+sign_authn_requests = true

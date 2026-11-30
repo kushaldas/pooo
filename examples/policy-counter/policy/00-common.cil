@@ -1,0 +1,17 @@
+; A set of workload domains and a set of administrator-labelled programs.
+(typeattribute ch20_domains)
+(typeattribute ch20_programs)
+(typeattributeset domain (ch20_domains))
+(typeattributeset container_domain (ch20_domains))
+(typeattributeset svirt_sandbox_domain (ch20_domains))
+(typeattributeset mcs_constrained_type (ch20_domains))
+(typeattributeset sandbox_net_domain (ch20_domains))
+(typeattributeset file_type (ch20_programs))
+(allow container_runtime_domain ch20_programs (file (getattr open read map execute)))
+
+; Only these new domains are the subject of the restrictions.
+(typeattribute ch20_all)
+(typeattributeset ch20_all (all))
+(deny ch20_domains ch20_all (process (transition dyntransition)))
+(deny ch20_domains ch20_all (file (relabelfrom relabelto)))
+(deny ch20_domains ch20_programs (file (write append setattr unlink rename link)))

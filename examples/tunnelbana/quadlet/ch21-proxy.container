@@ -1,0 +1,34 @@
+[Unit]
+Description=Chapter 21 proxy
+
+[Container]
+ContainerName=ch21-proxy
+Image=docker.sunet.se/tunnelbana:0.5.1
+Pull=never
+Network=ch21-login.network
+NetworkAlias=proxy.pooo.test
+PublishPort=127.0.0.1:18443:18443
+UserNS=keep-id:uid=10001,gid=10001
+User=10001:10001
+Volume=%h/ch21-login/keys/proxy:/lab:ro,Z
+ReadOnly=true
+ReadOnlyTmpfs=false
+DropCapability=all
+NoNewPrivileges=true
+PidsLimit=160
+PodmanArgs=--memory=512m --cpus=1 --http-proxy=false
+EnvironmentFile=%h/ch21-login/keys/proxy.env
+Environment=TUNNELBANA_BIND=0.0.0.0:18443
+Volume=/var/lib/ch21-tunnelbana/tunnelbana:/usr/local/bin/tunnelbana:ro
+Volume=%h/code/examples/tunnelbana/proxy.toml:/app/config/lab.toml:ro,Z
+SecurityLabelType=ch21_tunnelbana_t
+Entrypoint=/usr/local/bin/tunnelbana
+Exec=/app/config/lab.toml
+HealthCmd=none
+[Service]
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

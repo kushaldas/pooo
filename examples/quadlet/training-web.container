@@ -1,0 +1,33 @@
+[Unit]
+Description=Training web application with layered containment
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Container]
+Image=localhost/training-web:lab
+Pull=never
+ContainerName=training-web
+User=10001:10001
+PublishPort=127.0.0.1:8080:8080
+Volume=%h/container-lab/site:/srv/site:ro,Z
+ReadOnly=true
+ReadOnlyTmpfs=false
+Tmpfs=/tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+DropCapability=all
+NoNewPrivileges=true
+PidsLimit=64
+PodmanArgs=--memory=256m --cpus=0.5 --http-proxy=false
+LogDriver=journald
+HealthCmd=python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2).read()"
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=3
+HealthStartPeriod=10s
+
+[Service]
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

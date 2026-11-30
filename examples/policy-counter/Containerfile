@@ -1,0 +1,5 @@
+FROM localhost/training-web:lab
+USER 0
+RUN apt-get update && apt-get install -y --no-install-recommends python3-redis && rm -rf /var/lib/apt/lists/*
+COPY counter.py /app/counter.py
+USER 10001:10001
