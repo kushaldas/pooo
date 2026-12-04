@@ -83,7 +83,9 @@ test that prediction, and explain which control produced the result.
 - `scripts/collect-host-info.sh`: read-only Linux/Podman inventory.
 - `scripts/install-debian-sudo.sh`: remote administrator bootstrap.
 - `validation/DEBIAN-RESULTS.md`: Debian runtime evidence and unresolved checks.
-- `validation/VM-RESULTS.md` and `validation/COMMANDS.md`: historical AlmaLinux evidence; do not rewrite it as Debian output.
+- Pre-port evidence is archived outside the course tree under the sibling
+  packaging workspace’s local evidence directory. Never ship it as current
+  instructions or rewrite historical observations as Debian output.
 - `book/`: generated HTML; edit sources instead.
 - `dist/`: release archives; regenerate after relevant source changes.
 
@@ -108,7 +110,7 @@ above passed during initial authoring; they do not validate Podman or SELinux.
 ## SUNET comparison
 
 The user explicitly authorized reading `../puppet-sunet`. Use that checkout to
-understand `manifests/dockerhost2.pp` and its templates/dependencies. The approved Debian parity plan also authorizes modifications to that separate project; preserve its AlmaLinux support.
+understand `manifests/dockerhost2.pp` and its templates/dependencies. The user also authorized modifications to that separate project and subsequently requested Debian-only Podman support.
 
 Chapter 18 records the reviewed clean revision:
 `a522ef072b2c3c1bfeb7a5b8f83a8be055d3a7a5`.
@@ -130,10 +132,9 @@ Keep the local `.envrc`, `.direnv/`, macOS metadata (`.DS_Store` and `._*`), `.l
 state, raw sensitive inventory, Python caches, and temporary files from release
 archives. Use disposable identities for the login lab.
 
-The historical archive is `dist/almalinux-podman-training.zip`, containing editable
-sources and rendered HTML. The initial persistent upload failed with a missing
-destination-folder error; the local files remain intact. Do not claim that an
-upload succeeded. Include this AGENTS.md in future source archives.
+Keep only the current Debian source/HTML archive under `dist/`. Move superseded
+archives outside the course tree so they cannot be mistaken for current
+instructions. Include this AGENTS.md in future source archives.
 
 Continue independently on authorized documentation and local checks when remote
 access is blocked, and report the exact blocker without claiming VM validation.

@@ -29,10 +29,9 @@ walkthrough. `just --list` lists the remaining operations.
 The full course now targets Debian, including tested Verybad, identity and
 Caddy exercises. Consult
 [the Debian evidence](validation/DEBIAN-RESULTS.md) for passes and open failures.
-Published package builds are candidates for runtime testing. Historical AlmaLinux results remain
-in [VM-RESULTS.md](validation/VM-RESULTS.md) and
-[COMMANDS.md](validation/COMMANDS.md), and original CIL files remain alongside
-explicit `debian-13` variants. Those historical passes are not Debian results.
+Published package builds are candidates for runtime testing. The course ships
+only Debian validation records. The labs select explicit `debian-13` CIL
+policies; use the accompanying installation helpers.
 
 Chapter 20 includes the unchanged Verybad application and paired positive and
 negative HTTP controls. Chapters 21–23 cover identity federation and SUNET
@@ -53,5 +52,5 @@ credentials and build caches out of source archives.
 
 Use this checkout for the current course sources and render it into `book/`.
 Install the runtime through the SUNET APT repository as described in chapter 2,
-then complete the SELinux and workload-account setup. Earlier archives are
-historical snapshots and may still describe the package-bundle installation.
+then complete the SELinux and workload-account setup. Use only the current archive in `dist/`; superseded archives are kept outside
+the course tree.
