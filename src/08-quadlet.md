@@ -123,7 +123,7 @@ ok
 
 The returned body came through the published loopback port. The helper retries during startup, so a transient connection error may precede the successful response.
 
-If the generator path differs, locate it with `rpm -ql podman` and use the installed path. If an option is rejected, consult the installed manual; do not remove a security restriction merely to make the unit appear. Record the supported equivalent and regenerate.
+If the generator path differs, locate it with `dpkg-query -L sunet-podman` and use the installed path. If an option is rejected, consult the installed manual; do not remove a security restriction merely to make the unit appear. Record the supported equivalent and regenerate.
 
 Use `[Install] WantedBy=default.target` for startup. **Do not run `systemctl --user enable training-web.service`**: the generated service is not an ordinary persistent unit to enable. Linger from chapter 3 supplies the user-manager boot lifecycle.
 

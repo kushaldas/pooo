@@ -1,6 +1,6 @@
 # 23. Verify, update and roll back a labelled executable
 
-When a registry tag moves, how can you tell which Caddy binary the running process sees? Use the service from [chapter 22](22-podman2-by-hand.md). You will first test its execution policy, then publish two compatible images under one tag in a disposable loopback registry. Run these steps as `almalinux` on the same dedicated VM. They recreate only the course Caddy service.
+When a registry tag moves, how can you tell which Caddy binary the running process sees? Use the service from [chapter 22](22-podman2-by-hand.md). You will first test its execution policy, then publish two compatible images under one tag in a disposable loopback registry. Run these steps as `debian` on the same dedicated VM. They recreate only the course Caddy service.
 
 ## Test the entrypoint rule
 
@@ -9,7 +9,8 @@ When a registry tag moves, how can you tell which Caddy binary the running proce
 ```bash
 cd /
 image=$(sudo /usr/local/sbin/bb inspect -f '{{.Image}}' course-caddy)
-sudo /usr/local/sbin/bb run --rm --pull=never --network none --cap-drop all \
+sudo /usr/local/sbin/bb run --rm --pull=never --network none --user 10001:10001 --read-only \
+  --cap-drop all --memory 128m --pids-limit 64 --cpus 0.5 \
   --security-opt no-new-privileges --entrypoint /bin/busybox "$image" true
 sudo /usr/local/sbin/bb exec course-caddy /usr/bin/caddy version
 sudo /usr/local/sbin/bb exec course-caddy /bin/busybox true
@@ -58,7 +59,7 @@ Look for the application's domain and MCS pair on the process and private direct
 
 ## Publish a compatible update under the same tag
 
-**VM administrator.** Use the loopback registry only on this single-operator lab VM. It accepts pushes from local processes. Ensure port 15090, container name `course-image-registry`, and the named registry configuration file are unused. The trust exception applies only to that loopback address and port. The production catalog normally uses the site's authenticated registry.
+**VM administrator.** Use the loopback registry only on this single-operator lab VM. It accepts pushes from local processes and stores this exercise's blobs in a bounded tmpfs. The image policy exception covers only `127.0.0.1:15090/course/caddy`; cleanup removes it. Ensure port 15090, container name `course-image-registry`, and the named registry configuration file are unused. The trust exception applies only to that loopback address and port. The production catalog normally uses the site's authenticated registry.
 
 ```bash
 cd /
@@ -67,7 +68,11 @@ sudo /usr/local/sbin/bb ps -a --filter name=course-image-registry
 sudo test ! -e /etc/containers/registries.conf.d/81-course-loopback.conf &&
   sudo install -m 0644 "$HOME/code/examples/podman2/course-registry.conf" \
     /etc/containers/registries.conf.d/81-course-loopback.conf
+sudo python3 "$HOME/code/examples/podman2/registry-policy.py" add
 sudo /usr/local/sbin/bb run -d --name course-image-registry \
+  --user 10001:10001 --read-only --read-only-tmpfs=false --image-volume=ignore \
+  --cap-drop all --security-opt no-new-privileges --memory 256m --pids-limit 64 --cpus 0.5 \
+  --tmpfs /var/lib/registry:rw,noexec,nosuid,nodev,size=256m,mode=1777 \
   --publish 127.0.0.1:15090:5000 docker.io/library/registry:2
 bash "$HOME/code/scripts/wait-http.sh" http://127.0.0.1:15090/v2/
 image=$(sudo /usr/local/sbin/bb inspect -f '{{.Image}}' course-caddy)
@@ -134,7 +139,7 @@ If qualification rejects B, read the named profile diagnostic. Inspect the candi
 ```bash
 cd ~/code/examples/podman2
 sudo /usr/local/sbin/barnbarn-run /usr/local/libexec/sunet-podman2/image.py \
-  /dev/stdin --image localhost/course-caddy:b < caddy/profile.yaml
+  /dev/stdin --image localhost/course-caddy:b < caddy/debian-13/profile.yaml
 ```
 
 The helper diffs the reviewed contract against the local image. Investigate changes to startup, the canonical executable, aliases and interpreters. The converger qualifies every consumer of a shared tag before moving the serving tag. An incompatible candidate can leave a healthy serving image in place. For a unit held after a runtime or confinement failure, inspect the journal, labels and catalog, repair the cause, then run `sudo sh -c 'umask 022; exec /usr/local/libexec/sunet-podman2/converge.py recover course-caddy'`. Recovery targets an existing held unit.
@@ -158,6 +163,7 @@ sudo sh -ec '
 sudo /usr/local/sbin/mgr show course-caddy -p LoadState
 sudo ls -Zd /var/lib/sunet-podman2/data/course-caddy-{conf,config,data}
 sudo /usr/local/sbin/bb rm -f -v course-image-registry
+sudo python3 "$HOME/code/examples/podman2/registry-policy.py" remove
 sudo rm -f /etc/containers/registries.conf.d/81-course-loopback.conf
 ```
 

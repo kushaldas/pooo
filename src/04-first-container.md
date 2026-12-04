@@ -2,7 +2,8 @@
 
 **Goal:** learn the image/container distinction and get a known working service before hardening it.
 
-Run this chapter in the **barnbarn** shell from chapter 3. The lab deployment copies the course files to `/home/barnbarn/code`. If you are setting up the VM by hand, copy the project there so that `/home/barnbarn/code/examples/web/Dockerfile` exists and is readable by `barnbarn`.
+Complete chapters 2 and 3 first. As **debian**, run
+`sudo /usr/local/sbin/barnbarn-run` to open the **barnbarn** shell for this chapter. The lab deployment copies the course files to `/home/barnbarn/code`. If you are setting up the VM by hand, copy the project there so that `/home/barnbarn/code/examples/web/Dockerfile` exists and is readable by `barnbarn`.
 
 Python serves files under /srv/site. The index supplies the greeting and the plain file healthz supplies the probe response. Keep this directory free of secrets, symlinks and private files. A directory without an index can be listed. Its Python standard-library server is for this lab, not a production HTTP stack.
 
@@ -88,8 +89,6 @@ Example output (excerpt) · exit 0
 STEP 1/7: FROM docker.io/library/debian@sha256:9c6e381421d0f48d1b8133e573f33c185ee16cbf505eda9c4a8a4791b25ea8a6
 COMMIT localhost/training-web:lab
 Successfully tagged localhost/training-web:lab
-Successfully tagged localhost/training-web:candidate
-Successfully tagged localhost/training-web:previous
 2e45d21bb85bea5c9b74e693ed4dcd7b418c3394626b1890d704747de060bfe4
 ```
 
@@ -116,6 +115,22 @@ The Dockerfile installs Python and sets a non-root default user:
 ```
 
 The `apt-get install` step still resolves packages at build time. Pinning the base alone does not make the entire build reproducible. Record the built image ID and installed package inventory; use a controlled build pipeline and repository snapshots when reproducibility is required.
+
+## Prepare the public content
+
+**VM · barnbarn.** Create the files before mounting their directory. These are
+disposable lab fixtures; keep private files out of this tree.
+
+```bash
+mkdir -p "$HOME/container-lab/site"
+printf 'Hello from a contained training service\n' > "$HOME/container-lab/site/index.html"
+printf 'ok\n' > "$HOME/container-lab/site/healthz"
+chmod 0755 "$HOME/container-lab/site"
+chmod 0644 "$HOME/container-lab/site/index.html" "$HOME/container-lab/site/healthz"
+```
+
+The payload UID 10001 needs directory traversal and file-read permission. The
+later private SELinux label adds another access check; it does not replace DAC.
 
 ## Run, inspect, and stop
 
@@ -213,12 +228,47 @@ Example output (excerpt) · exit 0
 
 These fields come from the created container. Compare its image, user and runtime settings with the flags or unit source used to launch it.
 
-For a workstation browser, establish this tunnel from a workstation terminal with `ALMAHOST` set as in [the introduction](introduction.md#connect-to-your-vm).
+## Compare host and container identities
+
+The Python container is now running. Stay in the **VM · barnbarn** shell:
+
+```bash
+id -un
+id -u
+podman exec training-web id -u
+uname -r
+podman exec training-web uname -r
+cat /etc/os-release
+podman exec training-web cat /etc/os-release
+```
+
+Expect `barnbarn`, its actual host UID, and then payload UID `10001`. Chapter 3
+explains how the payload UID maps to a different host UID. The two kernel
+releases must match: the container shares this VM's kernel. Both release files
+identify Debian 13, but they belong to separate filesystems and APT databases.
+A container image update does not update the VM's kernel.
+
+## Trace the running service
+
+**VM · barnbarn.** Check the data flow you drew in chapter 1:
+
+```bash
+podman port training-web
+podman inspect training-web --format '{{json .Mounts}}'
+ls -l "$HOME/container-lab/site/index.html"
+```
+
+Expect port 8080 to be published on `127.0.0.1:8080`. Find the mount whose
+destination is `/srv/site`; its source should be the dedicated site directory
+and `RW` should be `false`. The host account can edit the page, while the
+container receives a read-only mount.
+
+For a workstation browser, establish this tunnel from a workstation terminal with `DEBIANHOST` set as in [the introduction](introduction.md#connect-to-your-vm).
 
 **Workstation**
 
 ```bash
-ssh -o StrictHostKeyChecking=yes -N -L 127.0.0.1:18080:127.0.0.1:8080 "almalinux@${ALMAHOST:?Set ALMAHOST first}"
+ssh -o StrictHostKeyChecking=yes -N -L 127.0.0.1:18080:127.0.0.1:8080 "debian@${DEBIANHOST:?Set DEBIANHOST first}"
 ```
 
 Example · no terminal output · exit 0
@@ -307,87 +357,25 @@ A digest identifies bytes, not trustworthiness. Verify provenance and signatures
 
 ## Build the Go companion
 
-On the VM as **almalinux**, start in the transferred project at `~/code`. Install the latest stable Go release for the VM architecture. The helper reads the Go release manifest, verifies the archive SHA-256 and adds the tools to your login PATH. The build uses only the standard library.
+The Go compiler runs in a Debian image build stage. The final image receives
+only the compiled application; no Go toolchain is installed on the VM.
+The source uses only the Go standard library.
 
-**VM · administrator**
+**VM · barnbarn**, from the transferred course:
 
 ```bash
 cd ~/code
+podman pull docker.io/library/debian:13
+BASE_IMAGE=docker.io/library/debian@$(podman image inspect docker.io/library/debian:13 --format '{{.Digest}}')
+podman build -f examples/go/Dockerfile --build-arg BASE_IMAGE="$BASE_IMAGE" \
+  -t localhost/training-go:lab examples/go
+podman image inspect localhost/training-go:lab --format '{{.Id}}'
 ```
 
-Example · no terminal output · exit 0
-
-The shell now works in the VM build account’s code directory. Later relative source paths start here.
-
-**VM · administrator**
-
-```bash
-bash scripts/install-go.sh
-```
-
-Example output · exit 0
-
-```text
-go version go1.27.4 linux/amd64
-```
-
-The installer reports the Go version selected for this guest. It reuses an already installed release when available.
-
-**VM · administrator**
-
-```bash
-bash -lc 'command -v go && go version'
-```
-
-Example output · exit 0
-
-```text
-/home/almalinux/.local/bin/go
-go version go1.27.4 linux/amd64
-```
-
-The first line shows where a fresh login shell finds go. The version line identifies the compiler, OS and architecture.
-
-**VM · administrator**
-
-```bash
-CGO_ENABLED=0 ~/.local/bin/go build -trimpath -o examples/go/web examples/go/main.go
-```
-
-Example · no terminal output · exit 0
-
-The compiler wrote the executable to examples/go/web. CGO_ENABLED=0 builds this standard-library program without a cgo dependency.
-
-**VM · administrator**
-
-```bash
-sudo install -o barnbarn -g barnbarn -m 0755 examples/go/web /home/barnbarn/code/examples/go/web
-```
-
-Example · no terminal output · exit 0
-
-install copied the executable into barnbarn’s build context with executable permissions and workload-account ownership.
-
-As **barnbarn** in `~/code`, reuse the Debian digest above. This Dockerfile packages the native executable. The compiler stays in the build account. Each app listens on container port 8080. Later, two separate host ports let you test them independently.
-
-**VM · barnbarn**
-
-```bash
-podman build -f examples/go/Dockerfile --build-arg BASE_IMAGE="$BASE_IMAGE" -t localhost/training-go:lab examples/go
-```
-
-Example output (excerpt) · exit 0
-
-```text
-STEP 1/5: FROM docker.io/library/debian@sha256:9c6e381421d0f48d1b8133e573f33c185ee16cbf505eda9c4a8a4791b25ea8a6
-COMMIT localhost/training-go:lab
-Successfully tagged localhost/training-go:lab
-Successfully tagged localhost/training-go:candidate
-Successfully tagged localhost/training-go:previous
-0caea76dbd209cc7e2ba13f156422e8ef40e3f6bc07471c6b0636f43fa81a1d4
-```
-
-The build applies the named Dockerfile to the given directory and tags the result in the workload account. Cached steps can make later builds much shorter.
+Record the base digest, build log and resulting image ID. Both stages use the
+selected Debian base; APT installs the compiler only in the builder. Both apps
+listen on container port 8080. Their separate namespaces allow chapter 18 to
+publish them on different host loopback ports.
 
 ```dockerfile
 {{#include ../examples/go/Dockerfile}}

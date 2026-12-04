@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[[ $(id -un) == barnbarn && $(getenforce) == Enforcing ]]
+[[ $(id -un) == barnbarn && $(/usr/sbin/getenforce) == Enforcing ]]
 cd ~/code/examples/tunnelbana
 state=$HOME/ch21-login
 umask 077
@@ -8,6 +8,16 @@ mkdir -p "$state"/{metadata,idp-data}
 exec 9>"$state/install.lock"
 flock 9
 bash prepare-keys.sh
+# Default mapping preserves the baseline resource-limited launch. Grant mapped
+# payload 10001 read/traverse rights only on its own role's private key tree.
+payload_uid=$(podman unshare cat /proc/self/uid_map | awk '$1 <= 10001 && 10001 < $1+$3 {print $2+10001-$1}')
+[[ $payload_uid =~ ^[0-9]+$ ]]
+for role in idp proxy rp; do
+  find "$state/keys/$role" -type d -exec setfacl -m "u:$payload_uid:rx" {} +
+  find "$state/keys/$role" -type f -exec setfacl -m "u:$payload_uid:r" {} +
+done
+podman unshare chown 10001:10001 "$state/idp-data"
+chmod 0755 "$state/metadata"
 podman pull docker.io/kushaldas/django-idp:0.2.0
 podman pull docker.sunet.se/tunnelbana:0.5.1
 podman build -t localhost/ch21-rp:lab -f rp/Containerfile rp
@@ -46,6 +56,7 @@ assert any(e.get('Location') == 'https://proxy.pooo.test:18443/Saml2/acs'
            for e in root.findall('.//{*}AssertionConsumerService'))
 PY
 mv -T "$state/metadata/proxy.new" "$state/metadata/proxy.xml"
+chmod 0644 "$state/metadata/proxy.xml"
 systemctl --user restart ch21-idp ch21-rp
 probe idp 18444 idp/metadata > /dev/null
 probe rp 18445 '' > /dev/null

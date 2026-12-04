@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Initial setup on a dedicated AlmaLinux 10 course VM, from almalinux's trusted copy.
+# Initial setup on a dedicated Debian 13 course VM, from debian's trusted copy.
 set -euo pipefail
 cd "$(dirname "$0")"
 . /etc/os-release
-[[ $EUID == 0 && $ID == almalinux && ${VERSION_ID%%.*} == 10 && $(uname -m) == x86_64 ]]
-[[ $(getenforce) == Enforcing ]]
+[[ $EUID == 0 && $ID == debian && $VERSION_ID == 13 && $(uname -m) == x86_64 ]]
+[[ $(/usr/sbin/getenforce) == Enforcing ]]
 umask 022
 etc=/etc/sunet-podman2
 state=/var/lib/sunet-podman2
@@ -16,7 +16,8 @@ for target in "$etc" "$state" "$bin" "$boot"; do
     exit 1
   fi
 done
-dnf -y install policycoreutils-python-utils python3-setools python3-pyyaml skopeo
+[[ $(dpkg-query -W -f='${db:Status-Status}' sunet-skopeo) == installed ]]
+apt-get install -y policycoreutils-python-utils python3-setools python3-yaml
 install -d -m 0755 "$etc" "$state" "$bin"
 install -m 0755 converge.py guard.py image.py "$bin/"
 install -m 0644 boot.service "$boot"

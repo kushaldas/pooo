@@ -111,11 +111,11 @@ podman exec training-web cat /proc/1/mountinfo
 Example output (excerpt) · exit 0
 
 ```text
-643 721 253:3 /home/barnbarn/container-lab/site /srv/site ro,relatime - xfs /dev/vda3 rw,seclabel,attr2,inode64,logbufs=8,logbsize=32k,noquota
-676 721 0:73 / /tmp rw,nosuid,nodev,noexec,relatime - tmpfs tmpfs rw,context="system_u:object_r:container_file_t:s0:c469,c609",size=16384k,uid=1001,gid=1001,inode64
+599 682 254:1 /home/barnbarn/container-lab/site /srv/site ro,relatime - ext4 /dev/vda1 rw,seclabel,discard,errors=remount-ro
+614 682 0:95 / /tmp rw,nosuid,nodev,noexec,relatime - tmpfs tmpfs rw,context="system_u:object_r:container_file_t:s0:c244,c512",size=16384k,uid=1001,gid=1001,inode64
 ```
 
-Find /srv/site and /tmp in their respective mount rows. The mount options show which path is read-only and which accepts writes.
+These rows were read from the Debian validation guest. Mount IDs, filesystem devices and category numbers vary. Find /srv/site and /tmp in their respective mount rows. The mount options show which path is read-only and which accepts writes.
 
 **VM · barnbarn**
 

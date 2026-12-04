@@ -1,21 +1,21 @@
 # 17. Sources, compatibility, and glossary
 
-The course combines original exercises with upstream interface documentation and a local source review. Web references were consulted on 2026-11-18. Upstream `latest` manuals are moving references; they are not a claim about which options your AlmaLinux RPM supports.
+The course combines original exercises with upstream documentation, a local source review and Debian runtime evidence. Upstream `latest` manuals are moving references; they are not a claim about which options the installed SUNET Debian package supports.
 
 ## Documentation
 
-- [AlmaLinux 10.0 release notes](https://wiki.almalinux.org/release-notes/10.0.html): starting distribution context; use the actual installed minor release's notes.
+- [Debian 13 release notes](https://www.debian.org/releases/trixie/releasenotes): starting distribution context; use the actual installed minor release's notes.
 - [Podman run](https://docs.podman.io/en/latest/markdown/podman-run.1.html): CLI flags and their semantics.
 - [Quadlet lifecycle](https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html): generator, search paths, user services, startup relationships.
 - [Quadlet container options](https://docs.podman.io/en/latest/markdown/podman-container.unit.5.html): container key mappings.
 - [Podman networks](https://docs.podman.io/en/latest/markdown/podman-network-create.1.html): network backend behavior.
 - [Podman secrets](https://docs.podman.io/en/latest/markdown/podman-secret-create.1.html): creation, backend storage, replacement.
 - [Podman auto-update](https://docs.podman.io/en/latest/markdown/podman-auto-update.1.html): update policy and systemd integration.
-- [RHEL 10 MCS](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/using_selinux/using-multi-category-security-mcs-for-data-confidentiality): category concepts; verify distribution policy locally.
-- [Container SELinux policy manual source](https://github.com/containers/container-selinux/blob/main/container_selinux.8): policy terminology and types.
+- [Debian Administrator’s Handbook: SELinux](https://www.debian.org/doc/manuals/debian-handbook/sect.selinux.en.html): contexts, policy administration and diagnosis; verify the installed Debian 13 policy locally.
+- [Debian SELinux setup](https://wiki.debian.org/SELinux/Setup): activation and the default policy.
 - [mdBook creation guide](https://rust-lang.github.io/mdBook/guide/creating.html): book structure and building.
 
-Consult `man podman-run`, `man podman-systemd.unit`, `man container_selinux`, `man systemd.resource-control`, `man semanage-fcontext`, and `man restorecon` on the VM. Some newer upstream manuals split out `.container` options into a separate page; older packaged manuals may keep them together.
+Consult `man podman-run`, `man podman-systemd.unit`, `man systemd.resource-control`, `man semanage-fcontext`, and `man restorecon` on the VM. Some newer upstream manuals split out `.container` options into a separate page; older packaged manuals may keep them together.
 
 ## Compatibility gates
 
@@ -53,7 +53,7 @@ To evaluate an unfamiliar Quadlet key, trace it from the installed manual to the
 <details>
 <summary>Worked solution: check a Quadlet key from manual to running process</summary>
 
-1. As **VM · barnbarn** with the chapter 8 service installed, run `rpm -q podman` and `man podman-systemd.unit`. Search the manual for `NoNewPrivileges` with `/NoNewPrivileges`, then press `q`.
+1. As **VM · barnbarn** with the chapter 8 service installed, run `dpkg-query -W sunet-podman` and `man podman-systemd.unit`. Search the manual for `NoNewPrivileges` with `/NoNewPrivileges`, then press `q`.
 2. Compare the unit source, the installed generator’s interpretation and the running workload.
 
 ```bash
@@ -67,20 +67,20 @@ podman exec training-web grep '^NoNewPrivs:' /proc/self/status
 
 </details>
 
-## Find the manual shipped with this Podman RPM
+## Find the manual shipped with this Podman package
 
-On the VM as **almalinux**:
+On the VM as **debian**:
 
 **VM · administrator**
 
 ```bash
-rpm -q podman
+dpkg-query -W sunet-podman
 ```
 
 Example output · exit 0
 
 ```text
-podman-6.1.4-1.el10_3.alma.1.x86_64
+sunet-podman	6.2.1-4~sunet13.1
 ```
 
 This is the installed Podman package build. Use it when interpreting a difference from online manuals.
@@ -88,7 +88,7 @@ This is the installed Podman package build. Use it when interpreting a differenc
 **VM · administrator**
 
 ```bash
-rpm -ql podman | grep '/podman-systemd.unit.5'
+dpkg-query -L sunet-podman | grep '/podman-systemd.unit.5'
 ```
 
 Example output · exit 0

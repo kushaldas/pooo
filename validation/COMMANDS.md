@@ -1,6 +1,6 @@
 # VM and workstation command ledger
 
-Historical Vagrant/aarch64 transcript. Current remote execution instructions are in the course.
+Historical AlmaLinux Vagrant/aarch64 transcript. Do not run these commands as a Debian walkthrough. Current instructions are in `src/`; Debian observations are in [DEBIAN-RESULTS.md](DEBIAN-RESULTS.md).
 
 Observed during the 18 November 2026 lab replay. Output is excerpted for reading. Commands requiring a shared shell retain their setup order within each chapter.
 

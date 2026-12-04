@@ -147,7 +147,7 @@ This tests an intentional stop/start. For the separate health-failure experiment
 
 </details>
 
-**Checkpoint:** every result has a command, actual output, date, version context, and conclusion in `validation/VM-RESULTS.md`. Unknown or blocked is a valid result; it is not a pass.
+**Checkpoint:** every result has a command, actual output, date, version context, and conclusion in `validation/DEBIAN-RESULTS.md`. Unknown or blocked is a valid result; it is not a pass.
 
 <details>
 <summary>Worked solution: write a reproducible acceptance result</summary>
@@ -156,7 +156,7 @@ This tests an intentional stop/start. For the separate health-failure experiment
 
 ```bash
 date -u
-rpm -q podman container-selinux
+dpkg-query -W sunet-podman selinux-policy-default
 podman exec training-web id
 podman exec training-web python3 -c 'import tempfile; f=tempfile.TemporaryFile(dir="/tmp"); f.write(b"x"); f.close()'
 printf 'Scratch exit: %s\n' "$?"

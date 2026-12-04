@@ -1,65 +1,57 @@
-# AlmaLinux 10 container containment training
+# Debian 13 container containment training
 
-Use your own x86_64 AlmaLinux 10 VM. On the workstation, export `ALMAHOST` with
-your VM’s hostname or IP address. If you use direnv, set it in the course
-directory’s local `.envrc`. Connect as `almalinux` for administration. Chapter
-3 installs `bb` and `mgr` for operating the locked `barnbarn` workload account.
-Follow the [first connection and setup
-instructions](src/introduction.md#connect-to-your-vm).
+An mdBook course for a Debian 13 amd64 host: rootless Podman, systemd Quadlet,
+SELinux type enforcement and MCS, and containment after application compromise.
+The administrator is `debian`; applications run through the locked non-sudo
+`barnbarn` account with non-root payload UIDs.
 
-[Chapter 22](src/22-podman2-by-hand.md) runs the released SUNET podman2 scripts
-by hand on AlmaLinux. [Chapter 23](src/23-podman2-updates.md) tests the
-resulting policy and follows a same-tag update and rollback through the running
-container.
+On your workstation, set `DEBIANHOST` to the guest hostname or address. Recipes
+connect as `debian@${DEBIANHOST}` with a verified host key. `LAB_KEY` optionally
+selects a private key; `LAB_KNOWN_HOSTS` selects an already-verified host-key file. Start with [the introduction](src/introduction.md) and
+[host preparation](src/02-host.md): install the SUNET packages from the
+[public APT repository](https://platform.sunet.se/podman/debian), activate Debian's default SELinux policy, reboot and verify enforcement.
+Package builds happen in Debian Docker containers; runtime validation uses one
+Debian KVM VM. Packager: **Kushal Das <kushal@sunet.se>**.
 
-A chapter-by-chapter mdBook for learning rootless Podman, systemd Quadlet,
-SELinux type enforcement and MCS, and host defense after application
-compromise.
+For the manual walkthrough, follow the book in order: host identity, package
+installation and SELinux activation, the host-only SELinux primer, workload
+account creation, then the first container. Container inspection starts only
+after that container is running. The two-service label comparison follows the
+Go deployment in chapter 18.
 
-The lab runs two Debian 13 images on the AlmaLinux 10 VM. Python serves static
-content on VM loopback port 8080. Go serves a separate page on 8081. Both run
-in barnbarn’s rootless Podman store.
+For automated setup, run `just deploy` and `just verify` from this directory. Deployment creates
+the workload account and builds the Python and Go images; Go compilation stays
+inside a Debian image build stage. The services publish on VM loopback ports
+8080 and 8081. `just network` tests the named network, DNS and IPv4/IPv6 paths.
+`just reset-lab` removes only the training workloads and units for a manual
+walkthrough. `just --list` lists the remaining operations.
 
-From the workstation project root, run `just deploy`, then `just verify`. The
-deployment needs Bash, tar, SSH, just and a verified VM host key. It uses the
-workstation SSH agent or configured identity. LAB_KEY selects an explicit
-private key. The VM needs working DNS, distribution repositories, Docker Hub
-and access to the Go download service. Use `just --list` for operations. To
-switch from the deployed lab to the chapter 3 walkthrough, run `just reset-lab`
-from the workstation. It removes the lab workloads and their user service
-definitions while preserving packages, images and bind-mounted content. Run
-`just deploy` to bring the managed lab back.
+The full course now targets Debian, including tested Verybad, identity and
+Caddy exercises. Consult
+[the Debian evidence](validation/DEBIAN-RESULTS.md) for passes and open failures.
+Published package builds are candidates for runtime testing. Historical AlmaLinux results remain
+in [VM-RESULTS.md](validation/VM-RESULTS.md) and
+[COMMANDS.md](validation/COMMANDS.md), and original CIL files remain alongside
+explicit `debian-13` variants. Those historical passes are not Debian results.
 
-See [the observed VM results](validation/VM-RESULTS.md), [the command
-ledger](validation/COMMANDS.md), and [the SUNET worked
-example](src/18-sunet.md).
+Chapter 20 includes the unchanged Verybad application and paired positive and
+negative HTTP controls. Chapters 21–23 cover identity federation and SUNET
+podman2 Caddy policy/update workflows. Their runtime status is recorded
+separately; a successful book build does not execute these labs.
 
-[Chapter 21](src/21-tunnelbana.md) adds a Django SAML IdP, Tunnelbana 0.5.1 and
-a Flask-OIDC relying party. After `just deploy`, run `just identity`. On the
-Linux workstation install the Playwright browser with `uv run --project
-examples/tunnelbana/tests --frozen playwright install chromium`, then run `just
-identity-test`. For a manual login use `just identity-browser`. Both browser
-recipes require NSS certutil.
+To check and render the book, use mdBook 0.5.4:
 
-## Read or build
+```sh
+python3 scripts/check_book.py
+mdbook build
+mdbook serve --hostname 127.0.0.1 --port 3000
+```
 
-The downloadable archive contains both editable sources and a rendered `book/`
-directory. Open `book/index.html` to read offline. To rebuild, install mdBook
-from its official distribution, then run from this directory:
+Open http://127.0.0.1:3000, or `book/index.html` for a static build. Source edits
+belong under `src/` and `examples/`. Keep local SSH keys, `.envrc`, inventories,
+credentials and build caches out of source archives.
 
-```sh mdbook build mdbook serve --hostname 127.0.0.1 --port 3000 ```
-
-Open http://127.0.0.1:3000. The original authoring build used mdBook 0.5.4. The
-x86_64 course archive was rebuilt with mdBook 0.5.3. No extra preprocessor is
-required. `python3 scripts/check_book.py` checks chapter links, includes, and
-disclosure markup. Building the book does not execute the VM labs.
-
-Start at [the course introduction](src/introduction.md). All runnable VM
-commands are explicitly assigned to either the administrative account or the
-dedicated `barnbarn` account. Copy this project into the VM only when ready; no
-host setup is performed by building the book.
-
-Start with [the hands-on SELinux primer](src/00-selinux-primer.md) for policy,
-labels, transitions, file contexts and audit commands. The two application
-Dockerfiles and Quadlets live under examples/. The deployment installs the Go
-compiler for almalinux; the rootless service account is barnbarn.
+Use this checkout for the current course sources and render it into `book/`.
+Install the runtime through the SUNET APT repository as described in chapter 2,
+then complete the SELinux and workload-account setup. Earlier archives are
+historical snapshots and may still describe the package-bundle installation.

@@ -1,8 +1,16 @@
 # SELinux from the first label to a diagnosed denial
 
+**Prerequisites.** Complete [chapter 2](02-host.md), including both SELinux
+activation reboots and the enforcement check. Run this primer as the VM
+administrator **debian**. Host preparation installs `policycoreutils-python-utils`
+(`semanage`), `setools` (`sesearch` and `seinfo`) and `auditd` (`ausearch`).
+These exercises need no workload account or running container. Container
+inspection follows in [chapter 5](05-selinux.md); the two-service comparison
+follows deployment in [chapter 18](18-sunet.md#compare-the-two-services-selinux-labels).
+
 A visitor opens the lab website. To answer, the Python web server must read `/srv/site/index.html`. Now suppose a programming mistake makes the server try to read a private file instead. Both requests come from the same running program. How can Linux allow the first read and refuse the second?
 
-**Security-Enhanced Linux (SELinux)** is a part of the Linux kernel that checks whether a running program may perform a particular operation. A running instance of a program is a **process**. SELinux attaches a **security context**, also called a **label**, to each process and to objects such as files and directories. The **policy** is the set of rules the kernel applies to those labels. On AlmaLinux, distribution packages supply the policy we inspect in this course.
+**Security-Enhanced Linux (SELinux)** is a part of the Linux kernel that checks whether a running program may perform a particular operation. A running instance of a program is a **process**. SELinux attaches a **security context**, also called a **label**, to each process and to objects such as files and directories. The **policy** is the set of rules the kernel applies to those labels. On Debian, distribution packages supply the policy we inspect in this course.
 
 ### Start with one file read
 
@@ -33,8 +41,6 @@ sesearch --allow -s container_t -t container_file_t -c file -p read
 
 </details>
 
-**Prerequisites.** An AlmaLinux 10 VM with SELinux enforcing and an administrative shell. The examples use `policycoreutils-python-utils` for semanage, `setools-console` for sesearch and seinfo, and `audit` for ausearch. `just deploy` provisions the course tools and services. For a manual installation follow [host preparation](02-host.md). Sections 1–4 work before either container exists. All commands in those sections run as the **VM administrator**.
-
 ## 1. Is SELinux enforcing, and who is running this shell?
 
 A **mode** tells you how the kernel handles a policy denial. In *enforcing* mode it blocks the operation. In *permissive* mode it allows the operation while evaluating policy and can record a denial for diagnosis. In *disabled* mode SELinux is inactive. Start by finding the current mode; the later file experiment depends on knowing which system you are observing.
@@ -44,7 +50,7 @@ Each command below has its own output. **Exit 0** means the command completed su
 **VM · administrator**
 
 ```bash
-getenforce
+/usr/sbin/getenforce
 ```
 
 Example output · exit 0
@@ -58,7 +64,7 @@ Enforcing means the kernel applies SELinux policy to access attempts. This is th
 **VM · administrator**
 
 ```bash
-sestatus
+/usr/bin/sestatus
 ```
 
 Example output (excerpt) · exit 0
@@ -67,25 +73,25 @@ Example output (excerpt) · exit 0
 SELinux status:                 enabled
 SELinuxfs mount:                /sys/fs/selinux
 SELinux root directory:         /etc/selinux
-Loaded policy name:             targeted
+Loaded policy name:             default
 Current mode:                   enforcing
 …
 Memory protection checking:     actual (secure)
 Max kernel policy version:      33
 ```
 
-Read two lines first. `Loaded policy name: targeted` identifies the distribution policy in memory. It defines confined domains for particular workloads and also permits broadly privileged login domains. `Current mode: enforcing` tells you what the kernel does with a denial **now**. “Targeted” and “enforcing” answer different questions.
+Read two lines first. `Loaded policy name: default` identifies the distribution policy in memory. It defines confined domains for particular workloads and also permits broadly privileged login domains. `Current mode: enforcing` tells you what the kernel does with a denial **now**. “Default” and “enforcing” answer different questions.
 
 ### Read a security context from left to right
 
-The next two commands examine your own shell. In everyday Unix usage, “user” usually means a Linux account such as `almalinux`. SELinux also has its own identity and role fields. Here is how to read the exact context you will see below.
+The next two commands examine your own shell. In everyday Unix usage, “user” usually means a Linux account such as `debian`. SELinux also has its own identity and role fields. Here is how to read the exact context you will see below.
 
 | Field | Value from this shell | What it means |
 | --- | --- | --- |
 | SELinux user | `unconfined_u` | A policy identity that the Linux account receives at login. Multiple accounts can map to the same identity. |
 | Role | `unconfined_r` | Part of the policy that limits which process domains this SELinux identity may enter. |
-| Type (domain) | `unconfined_t` | The rules for this running shell. This domain has broad access under the targeted policy. A service can run in a much narrower domain. |
-| Level or range | `s0-s0:c0.c1023` | The shell’s permitted security range. Here `s0` is the sensitivity level and `c0.c1023` spans categories 0 through 1023. Section 5 shows why individual containers get a smaller set. |
+| Type (domain) | `unconfined_t` | The rules for this running shell. This domain has broad access under the default policy. A service can run in a much narrower domain. |
+| Level or range | `s0-s0:c0.c1023` | The shell’s permitted security range. Here `s0` is the sensitivity level and `c0.c1023` spans categories 0 through 1023. Chapter 6 shows why individual containers get a smaller set. |
 
 The colons after the type belong to the level or range. On a first reading, find the **third field**. It answers the most frequent question in this chapter. Which type’s rules apply?
 
@@ -95,11 +101,7 @@ The colons after the type belong to the level or range. On a first reading, find
 id
 ```
 
-Example output · exit 0
-
-```text
-uid=1001(almalinux) gid=1001(almalinux) groups=1001(almalinux),10(wheel) context=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023
-```
+Expected: the Debian administrator account, its actual UID/groups and SELinux context. Run `id -Z` to isolate the context; do not assume a particular numeric UID.
 
 The UID and groups describe the Linux login. The numeric UID depends on when the account was created on your VM. The context at the end describes the same shell to SELinux.
 
@@ -210,13 +212,17 @@ Types: 1 means the policy knows this type. The attributes following container_t 
 sesearch --allow -s container_t -t container_file_t -c file -p read
 ```
 
-Example output · exit 0
+On the Debian validation guest, after loading a CIL module containing `deny`,
+the compiler expanded this allowance through a generated attribute:
 
 ```text
-allow svirt_sandbox_domain container_file_t:file { append create execmod execute execute_no_trans getattr ioctl link lock map open read relabelfrom relabelto rename setattr unlink watch watch_reads write };
+allow deny_rule_attr_4463 container_file_t:file { append create execute link map open read rename setattr unlink write };
 ```
 
-In plain language, the rule says, “A process whose domain belongs to `svirt_sandbox_domain` may perform the listed operations, including `read`, on a regular file whose type is `container_file_t`.” The command supplied the source (`-s`), target (`-t`), class (`-c`) and requested permission (`-p`). You see a longer list inside the braces because the tool prints the matching rule in full.
+The generated name can change with the loaded policy. Read the source group,
+target type, class and permission list; use `seinfo -a NAME -x` with the actual
+attribute name to inspect its members. A matching allow is only the TE part
+of the decision. MCS, DAC and mount permissions must also allow the operation.
 
 **Why does the rule also say `write` if the website is read-only?** The rule describes the type-enforcement layer. The service mounts its document root read-only. Even with a type-level allowance for writing, a write through that mount fails. Chapter 7 shows the resulting error.
 
@@ -228,21 +234,20 @@ A **boolean** is an on/off setting for rules the policy authors made conditional
 **VM · administrator**
 
 ```bash
-getsebool -a | grep '^container_'
+/usr/sbin/getsebool -a | grep '^container_'
 ```
 
 Example output (excerpt) · exit 0
 
 ```text
-container_can_execstack --> off
-container_connect_any --> off
 container_manage_cgroup --> off
 container_manage_public_content --> off
-container_modify_selinux_labels --> off
-…
-container_use_xserver_devices --> off
-container_user_exec_content --> on
+container_mounton_non_security --> off
+container_read_public_content --> off
 ```
+
+This is an excerpt from Debian's defaults; query your loaded policy for the
+complete list. Boolean names differ between distribution policies.
 
 Each line pairs a policy boolean with its current setting. For example, container_manage_cgroup being off means its conditional rules are inactive.
 
@@ -252,20 +257,11 @@ Each line pairs a policy boolean with its current setting. For example, containe
 sudo semanage permissive -l
 ```
 
-Example output (excerpt) · exit 0
+Observed on the Debian validation guest: exit 0 with no output. No domain
+was listed as permissive. On your VM, investigate any listed workload domain;
+global enforcing mode alone does not exclude a domain-level exception.
 
-```text
-Builtin Permissive Types
-dhcpc_hook_t
-systemd_hibernate_resume_t
-systemd_zram_generator_t
-go_fdo_server_t
-…
-virtsecretd_t
-bootupd_t
-```
-
-The VM listed built-in permissive types. The full list contained no container_t entry, so this check found no domain-level exception for the workload.
+Repeat this check after loading any custom application module. The baseline requires `container_t` and each custom workload domain to remain enforcing.
 
 **VM · administrator**
 
@@ -332,13 +328,9 @@ Shell redirection placed the text in the practice file. The next command reads i
 ls -lZ "$page"
 ```
 
-Example output · exit 0
+Expected: a regular file owned by the administrator. Inspect the actual SELinux type in the context field; the next paragraph explains the intended type.
 
-```text
--rw-r--r--. 1 almalinux almalinux unconfined_u:object_r:user_tmp_t:s0 22 Nov 18 22:42 /var/tmp/selinux-primer-LtgrkBLt/index.html
-```
-
-Read the line twice. For DAC, the leading `-` identifies a regular file and the next nine characters split into three groups. In `rw- r-- r--`, the owner can read and write, the group can read, and others can read. The two `almalinux` fields give the Linux owner and group. For SELinux, find `user_tmp_t` inside the context. This newly created file currently has the type used for user temporary content.
+Read the line twice. For DAC, the leading `-` identifies a regular file and the next nine characters split into three groups. In `rw- r-- r--`, the owner can read and write, the group can read, and others can read. The two `debian` fields give the Linux owner and group. For SELinux, find `user_tmp_t` inside the context. This newly created file currently has the type used for user temporary content.
 
 **VM · administrator**
 
@@ -353,7 +345,7 @@ The local policy database now has an exact path rule. The brackets make the dot 
 **VM · administrator**
 
 ```bash
-matchpathcon "$page"
+/usr/sbin/matchpathcon "$page"
 ```
 
 Example output · exit 0
@@ -381,7 +373,7 @@ The verbose message gives the before and after labels. restorecon applied the ex
 **VM · administrator**
 
 ```bash
-matchpathcon -V "$page"
+/usr/sbin/matchpathcon -V "$page"
 ```
 
 Example output · exit 0
@@ -410,18 +402,14 @@ chcon assigned tmp_t directly to the file. The persistent path rule still calls 
 ls -lZ "$page"
 ```
 
-Example output · exit 0
-
-```text
--rw-r--r--. 1 almalinux almalinux unconfined_u:object_r:tmp_t:s0 22 Nov 18 22:42 /var/tmp/selinux-primer-LtgrkBLt/index.html
-```
+Expected: a regular file owned by the administrator. Inspect the actual SELinux type in the context field; the next paragraph explains the intended type.
 
 The live label now includes tmp_t. The owner and filename stayed the same across the change.
 
 **VM · administrator**
 
 ```bash
-matchpathcon -V "$page"
+/usr/sbin/matchpathcon -V "$page"
 ```
 
 Example output · exit 1
@@ -465,7 +453,7 @@ The verbose relabel line records the repair from tmp_t back to httpd_sys_content
 **VM · administrator**
 
 ```bash
-matchpathcon -V "$page"
+/usr/sbin/matchpathcon -V "$page"
 ```
 
 Example output · exit 0
@@ -586,11 +574,10 @@ sudo semanage port -l | grep '^http_port_t'
 Example output · exit 0
 
 ```text
-http_port_t                    tcp      80, 81, 443, 488, 8008, 8009, 8443, 9000
-http_port_t                    udp      80, 443
+http_port_t                    tcp      80, 443, 488, 8008, 8009, 8443, 8448
 ```
 
-These rows map protocols and port numbers to the SELinux port type. A listed port may have no listener; check sockets separately.
+This Debian policy row maps TCP port numbers to the SELinux port type. Query your installed policy for its current mapping. A listed port may have no listener; check sockets separately.
 
 **Read the port query separately.** A confined service that asks to bind a network port also makes a request subject to policy. A port type groups protocol-and-port combinations for those rules. The listing above shows the mapping. A listening socket and a successful client request provide the runtime evidence.
 
@@ -602,110 +589,17 @@ Port types matter when a confined daemon asks the kernel to bind a socket. A por
 | Which filesystem is involved? | findmnt -T, mountinfo | Mount origin and read/write flags in the relevant namespace |
 | What labels are in use? | id -Z, ps -eZ, ls -Z | Current subject and object contexts |
 | What label belongs at this host path? | matchpathcon, semanage fcontext -l -C | Default context and local path overrides |
-| Which policy is active? | sestatus, semodule -l, semanage permissive -l | Global mode, modules and domain exceptions |
+| Which policy is active? | /usr/bin/sestatus, semodule -l, semanage permissive -l | Global mode, modules and domain exceptions |
 | Which types and rules exist? | seinfo, sesearch | Attributes, classes and candidate allow rules |
 | Which conditional rules may apply? | getsebool, semanage boolean -l | Boolean values and descriptions |
 | What did the kernel record? | ausearch, auditctl -s, journalctl -k | Audit decisions, audit subsystem state and kernel diagnostics |
-
-<details>
-<summary>Decide what to change after a permission error</summary>
-
-With the chapter 5 web container running, use the **VM · barnbarn** shell. These checks only read the lab site.
-
-```bash
-ls -ldZ "$HOME/container-lab/site" "$HOME/container-lab/site/index.html"
-podman inspect training-web --format '{{json .Mounts}}'
-podman exec training-web id
-podman exec training-web ls -ldZ /srv /srv/site /srv/site/index.html
-podman exec training-web cat /srv/site/index.html
-```
-
-1. Match the source directory and destination to the service contract.
-2. Inside the container, check traversal on each parent and read permission on the page for the displayed UID and groups.
-3. Compare `podman inspect --format '{{.ProcessLabel}}' training-web` with the page label above. If the read fails, use the timed audit search in [chapter 6](06-mcs.md#2-try-a-different-private-process-label) before attributing the failure.
-
-
-Suppose the content should be readable but the container returns an error. First check that the file exists and has the expected bytes from the host. Inspect the actual mount source and target. Use the payload UID and parent traversal permissions to evaluate DAC. Compare the actual process and file labels, including the categories. An unintended source directory or a missing private mount option can account for a denial under a correct policy.
-
-For ordinary host-managed paths use file-context rules and targeted restorecon. For a Podman private bind mount let the intended container apply its assigned private category to a dedicated source directory. Running restorecon on a live privately labelled tree can remove that assignment. Generating an allow rule from an unexplained denial could grant access that the service contract never required.
-
-</details>
-
-## 5. Apply the tools to both containers
-
-The Python and Go services both use the process type `container_t` and both serve files of type `container_file_t`. Type alone gives you no way to distinguish Python’s content from Go’s. **Multi-Category Security (MCS)** adds categories to the level field. Think of each category as a membership tag. The container policy can compare the process’s categories with the file’s categories when deciding access.
-
-Podman assigns categories when it starts each ordinary private container. The `:Z` option on a bind mount tells Podman to label the designated host directory for that container’s private use. In this exercise, expect the reader and its own document root to carry the same pair. The numbers themselves have no application-specific meaning and can change on the next run.
-
-After the deployment, run the following as **barnbarn**. Compare their process types, categories, and the labels of their separate document roots.
-
-**VM · barnbarn**
-
-```bash
-podman inspect training-web training-go --format '{{.Name}} {{.ProcessLabel}} {{.MountLabel}}'
-```
-
-Example output · exit 0
-
-```text
-training-web system_u:system_r:container_t:s0:c379,c565 system_u:object_r:container_file_t:s0:c379,c565
-training-go system_u:system_r:container_t:s0:c534,c853 system_u:object_r:container_file_t:s0:c534,c853
-```
-
-Read across the first row. Python runs in `container_t` with categories `c379,c565`; its mount label ends with that same pair. Now read down to Go. Its domain is also `container_t`, but its pair is `c534,c853`. The next command checks what is actually on the host directories.
-
-**VM · barnbarn**
-
-```bash
-ls -Zd ~/container-lab/{site,go-site}
-```
-
-Example output · exit 0
-
-```text
-system_u:object_r:container_file_t:s0:c534,c853 /home/barnbarn/container-lab/go-site
-system_u:object_r:container_file_t:s0:c379,c565 /home/barnbarn/container-lab/site
-```
-
-Match each directory’s final category pair to its app in the preceding output. This verifies the host-side labels on the two document roots.
-
-**VM · barnbarn → container**
-
-```bash
-podman exec training-web cat /proc/self/attr/current
-```
-
-Example output · exit 0
-
-```text
-system_u:system_r:container_t:s0:c379,c565
-```
-
-The kernel reports the context of the process reading this file inside the container. Find container_t and compare its categories with the host-side inspection.
-
-**Test your interpretation.** Imagine Go receives a read-only mount of Python’s page, preserving the page’s existing label. Both processes run as UID 10001 and the file is mode 0644. Which field predicts the failed read?
-
-<details>
-<summary>Worked solution: compare the two readers with the same page</summary>
-
-1. On the deployed VM as **barnbarn**, print both process labels and the label of the actual Python page.
-
-```bash
-podman inspect --format '{{.Name}} {{.ProcessLabel}}' training-web training-go
-ls -Z "$HOME/container-lab/site/index.html"
-```
-
-2. Match the category list after `s0:` on the page to each process. In the recorded example Python had `c379,c565` and Go had `c534,c853`. Both processes used `container_t`.
-3. Predict that Python can read its page and the ordinary Go reader with the other pair will be refused if given that same privately labelled file. This comparison is a prediction. [Chapter 6](06-mcs.md) runs the owner, other-reader and matching-level controls against one canary.
-
-</details>
 
 <details>
 <summary>Follow a domain transition and find the tools for policy administration</summary>
 
 When systemd starts the SSH server, which SELinux rules govern the server? A **domain** is the SELinux type of a running process. A **domain transition** happens when a process executes a program and begins running in a different domain. You can trace this example on the running VM without restarting SSH.
 
-**Where to run the commands.** Use the **VM administrator** shell for every step below. If you are still in the container or the `barnbarn` shell from the previous exercise, open a new workstation terminal in the project directory and run `just ssh`. That opens a shell as `almalinux`.
+**Where to run the commands.** Use the **VM administrator** shell for every step below. If you need a fresh administrator shell, open a workstation terminal in the project directory and run `just ssh`. That opens a shell as `debian`.
 
 **1. Find the starting domain.** On the VM, inspect PID 1, the systemd service manager.
 
@@ -721,7 +615,7 @@ The course VM showed `systemd` with the label `system_u:system_r:init_t:s0`. Rea
 ls -Z /usr/sbin/sshd
 ```
 
-The course VM showed `system_u:object_r:sshd_exec_t:s0`. This time the third field, **`sshd_exec_t`**, describes the executable file. If your file shows a different type, run `matchpathcon /usr/sbin/sshd` to see which label the installed policy expects at that path.
+The course VM showed `system_u:object_r:sshd_exec_t:s0`. This time the third field, **`sshd_exec_t`**, describes the executable file. If your file shows a different type, run `/usr/sbin/matchpathcon /usr/sbin/sshd` to see which label the installed policy expects at that path.
 
 **3. Put those two types into a policy query.** Give `sesearch` the starting domain with `-s init_t` and the executable’s file type with `-t sshd_exec_t`. The last argument, `-c process`, asks about the type the **process** will receive.
 
@@ -729,7 +623,7 @@ The course VM showed `system_u:object_r:sshd_exec_t:s0`. This time the third fie
 sesearch --type_transition -s init_t -t sshd_exec_t -c process
 ```
 
-Observed rule on the course VM
+Observed rule on the Debian 13 course VM
 
 ```text
 type_transition init_t sshd_exec_t:process sshd_t;
@@ -743,7 +637,7 @@ Read it from left to right. When a process in **`init_t`** executes a file label
 ps -C sshd -o pid,comm,label
 ```
 
-**Expected result.** Look for a row with `sshd` in the command column and `sshd_t` in the third field of its label. Compare that field with the last word of the rule in step 3. The policy query tells you what domain to expect, and `ps` shows what is running now. If you see only a header, check `systemctl status sshd.service` to see whether the service is running on your VM.
+**Expected result.** Look for a row with `sshd` in the command column and `sshd_t` in the third field of its label. Compare that field with the last word of the rule in step 3. The policy query tells you what domain to expect, and `ps` shows what is running now. If you see only a header, check `systemctl status ssh.service` to see whether the service is running on your VM.
 
 **Where the administration tools fit.** The transition exercise ends with step 4. Use these read-only commands in the same VM administrator shell when you have one of the following questions.
 
@@ -753,12 +647,12 @@ ps -C sshd -o pid,comm,label
 | Which roles can that SELinux user use? | `sudo semanage user -l` | Find the SELinux user from the preceding lookup, then read the roles on that row. |
 | Does the policy define the role I saw on PID 1? | `seinfo -r system_r` | The course VM returned one matching role, `system_r`. |
 | Is the policy switch for container cgroup management enabled? | `sudo semanage boolean -l` | Find `container_manage_cgroup`. The course VM showed `off` for both the current and persistent settings. |
-| Is the container policy module installed? | `sudo semanage module -l` | Find the row named `container`. The course VM listed it at priority 200 in `pp` format. |
+| Is the container policy module installed? | `sudo semanage module -l` | Find the row named `container`. The course VM listed it at priority 100 in `pp` format. |
 
 If you are investigating a file access failure, return to [the denial walkthrough](#4-investigate-a-denied-request) for directory permissions, mount checks and audit records. [Chapter 12](12-policy.md) explains when to consider a local policy module.
 
 </details>
 
-**Observed on the course VM.** The initial file was user_tmp_t. Applying the local rule produced httpd_sys_content_t. After changing it to tmp_t, matchpathcon -V exited 1. The dry run printed “Would relabel”; the repair restored httpd_sys_content_t and verification exited 0. After removing the override, restorecon reported no default label for this generated path. The file and directory were removed and the local override list contained no primer entry.
+**Observed on the Debian 13 candidate 8 VM.** The initial file was user_tmp_t. Applying the local rule produced httpd_sys_content_t. After changing it to tmp_t, matchpathcon -V exited 1. The dry run printed “Would relabel”; the repair restored httpd_sys_content_t and verification exited 0. After removing the override, restorecon reported no default label for this generated path. The file and directory were removed and the local override list contained no primer entry.
 
-For more on the terms used here, see the [RHEL 10 SELinux guide](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/pdf/using_selinux/Red_Hat_Enterprise_Linux-10-Using_SELinux-en-US.pdf).
+For more on the terms used here, see the [Debian Administrator’s Handbook: SELinux](https://www.debian.org/doc/manuals/debian-handbook/sect.selinux.en.html).

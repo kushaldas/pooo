@@ -5,6 +5,7 @@ exec /usr/sbin/runuser -u barnbarn -- /bin/sh -ec '
     export XDG_RUNTIME_DIR
     export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
     # Root usually logs in to /root, which barnbarn cannot traverse.
-    cd -P . 2>/dev/null || cd "$HOME"
+    # Resolve the absolute path so the check traverses every parent directory.
+    cd -P "$(pwd -P)" 2>/dev/null || cd "$HOME"
     exec /usr/bin/podman "$@"
 ' bb "$@"

@@ -1,3 +1,9 @@
+# Historical validation — superseded course edition
+
+This file preserves AlmaLinux observations. It is not a Debian walkthrough or
+evidence for the current course. Use [DEBIAN-RESULTS.md](DEBIAN-RESULTS.md) for
+Debian measurements and `src/` for current instructions.
+
 ## Fresh AlmaLinux cloud account deployment, 30 November 2026
 
 Connected to the course VM over verified SSH as `almalinux`, UID 1001 and a member of `wheel`. The guest reported AlmaLinux 10.3, x86_64 and enforcing SELinux. Passwordless sudo worked before deployment. The bootstrap used the existing cloud sudo policy. Deployment created `barnbarn`, UID 1002, with a locked password, its own primary group, linger and a rootless store in its own home.

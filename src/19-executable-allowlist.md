@@ -12,7 +12,7 @@ There are two labels to follow. The process has a domain such as `ch19_python_t`
 
 ## Open two terminal tabs on your workstation
 
-Both tabs connect to the **same VM**. Keep tab A logged in as `almalinux` for SELinux administration. Use tab B as `barnbarn` for rootless Podman. When a step names a tab, switch to that tab and continue in its existing shell.
+Both tabs connect to the **same VM**. Keep tab A logged in as `debian` for SELinux administration. Use tab B as `barnbarn` for rootless Podman. When a step names a tab, switch to that tab and continue in its existing shell.
 
 **Tab A · workstation.** Open a terminal in the directory containing this course’s `justfile`. On the course workstation, run:
 
@@ -27,7 +27,7 @@ just ssh
 id -un
 ```
 
-Expect `almalinux`. Leave this tab open.
+Expect `debian`. Leave this tab open.
 
 **Tab B · workstation.** Open a **new terminal tab** on your workstation. Connect a second time:
 
@@ -36,7 +36,7 @@ cd ~/code/pooo
 just ssh
 ```
 
-**Tab B · VM administrator.** At the new `almalinux` prompt, switch to the workload account:
+**Tab B · VM administrator.** At the new `debian` prompt, switch to the workload account:
 
 ```bash
 sudo /usr/local/sbin/barnbarn-run
@@ -57,7 +57,7 @@ Keep these sessions open until cleanup. Tab A creates the fixture directory. In 
 
 ## Prepare the policy and the executables
 
-Use the disposable enforcing VM and both chapter 4 images. The chapter uses new process and file types. Installing a module updates the **VM-wide policy** and requires administrator privileges. The tested combination was AlmaLinux 10.3 x86_64, libsepol 3.11 and container-selinux 2.250.0. A compiler error on another version is a compatibility failure; stop there.
+Use the disposable enforcing VM and both chapter 4 images. The chapter uses new process and file types. Installing a module updates the **VM-wide policy** and requires administrator privileges. Use the explicit Debian policy variant with Debian 13 libsepol2 and selinux-policy-default. Compilation and runtime evidence are separate checks. A compiler error on another version is a compatibility failure; stop there.
 
 **1. Get the sources.** A current course deployment places the examples in `~/code/examples/exec-allowlist` for both accounts. For an older deployment use the [source transfer instructions](16-vm-handoff.md#transfer-the-sources-manually). Use the administrator’s own reviewed source tree when loading policy or running the preparation script.
 
@@ -72,14 +72,14 @@ podman run --rm --network none --user 10001:10001 --cap-drop all \
 
 Expect `10001`. The build installs Debian’s `less` inside the Python image and leaves the distribution’s execute bits in place. Use this **same pager image** in examples 1 and 3. The control above establishes that UID 10001 can start the image’s ordinary `id` program under the standard container domain.
 
-**3. Review and install the module. Tab A · VM administrator (almalinux)**
+**3. Review and install the module. Tab A · VM administrator (debian)**
 
 ```bash
 cd ~/code/examples/exec-allowlist
-getenforce
-rpm -q libsepol container-selinux
+/usr/sbin/getenforce
+dpkg-query -W libsepol2 selinux-policy-default
 sudo semodule -lfull | grep -w ch19_exec
-cat ch19_exec.cil
+cat debian-13/ch19_exec.cil
 ```
 
 Expect `Enforcing`. An empty module search means you can continue. If the search prints a row, use the recovery steps below.
@@ -87,7 +87,7 @@ Expect `Enforcing`. An empty module search means you can continue. If the search
 <details>
 <summary>A previous run left ch19_exec installed. How do I check and remove it?</summary>
 
-**1. Tab A · almalinux. Identify the installed module.** Run:
+**1. Tab A · debian. Identify the installed module.** Run:
 
 ```bash
 sudo semodule -lfull | awk '$2 == "ch19_exec"'
@@ -96,9 +96,10 @@ sudo semodule -lfull | awk '$2 == "ch19_exec"'
 The first column is the priority. This chapter installs `ch19_exec` at **400**. If you see another priority or more than one row, leave those installations in place and check with the VM administrator. For a single row at 400, export the installed policy into a fresh directory and compare it with the course source:
 
 ```bash
-review=$(mktemp -d)
-(cd "$review" && sudo semodule -X 400 --cil -E ch19_exec)
-sudo diff -u "$HOME/code/examples/exec-allowlist/ch19_exec.cil" "$review/ch19_exec.cil"
+review=$(sudo mktemp -d /etc/selinux/sunet-pooo/review-XXXXXXXX)
+sudo chcon -t semanage_store_t "$review"
+sudo sh -c 'cd "$1" && semodule -X 400 --cil -E ch19_exec' sh "$review"
+sudo diff -u "$HOME/code/examples/exec-allowlist/debian-13/ch19_exec.cil" "$review/ch19_exec.cil"
 ```
 
 An empty diff with exit status 0 means the installed text matches the course copy. If the texts differ, keep the export and inspect the differences before deleting an installation that may contain someone’s edits.
@@ -118,10 +119,10 @@ read -r -p 'Chapter 19 container ID to remove: ' cid
 podman rm -f "$cid"
 ```
 
-**3. Tab A · almalinux. Find the old fixture.** Run:
+**3. Tab A · debian. Find the old fixture.** Run:
 
 ```bash
-find /var/tmp -maxdepth 1 -type d -user almalinux -name 'ch19-te.????????' -print
+find /var/tmp -maxdepth 1 -type d -user debian -name 'ch19-te.????????' -print
 ```
 
 If the search finds a directory, enter its full path and inspect its contents. Expect only the `python`, `go` and `less` copies, or a subset after an interrupted build. The completed files have types beginning with `ch19_`.
@@ -140,12 +141,12 @@ if [[ $old_fixture == /var/tmp/ch19-te.???????? && -d $old_fixture && -O $old_fi
 fi
 ```
 
-**4. Tab A · almalinux. Remove the confirmed module and check the result.**
+**4. Tab A · debian. Remove the confirmed module and check the result.**
 
 ```bash
 sudo semodule -X 400 -r ch19_exec
 sudo semodule -lfull | awk '$2 == "ch19_exec"'
-getenforce
+/usr/sbin/getenforce
 ```
 
 Expect no module row and `Enforcing`. You can now continue with the install command below. Keep the pager image you prepared in step 2 for the new run.
@@ -155,7 +156,7 @@ Expect no module row and `Enforcing`. You can now continue with the install comm
 Read the three lists of permitted types in the policy file, then install the module at the lab’s chosen priority.
 
 ```bash
-sudo semodule -X 400 -i ch19_exec.cil
+sudo bash ../../scripts/install-course-policy.sh debian-13/ch19_exec.cil
 sesearch -A -s ch19_pager_t -t ch19_less_exec_t -c file -p execute_no_trans
 sesearch -A -s ch19_python_t -t ch19_less_exec_t -c file -p execute_no_trans
 ```
@@ -170,12 +171,12 @@ Each lab domain joins the installed container policy’s process attributes, inc
 Two file permissions matter. `entrypoint` checks which executable may start a process entering the lab domain. `execute_no_trans` checks a subsequent direct execution that stays in that domain. The module removes both permissions for every file type outside each profile’s list. Removing inherited allowances matters because the base container policy already permits executing ordinary image programs. The CIL compiler applies `deny` rules when it builds the combined policy. The module also removes transitions out of the three lab domains and their ability to modify the approved binaries. [SELinux Project CIL access-vector rules](https://github.com/SELinuxProject/selinux/blob/main/secilc/docs/cil_access_vector_rules.md)
 
 ```text
-{{#include ../examples/exec-allowlist/ch19_exec.cil}}
+{{#include ../examples/exec-allowlist/debian-13/ch19_exec.cil}}
 ```
 
 </details>
 
-**4. Prepare three labelled copies. Tab A · VM administrator (almalinux)**
+**4. Prepare three labelled copies. Tab A · VM administrator (debian)**
 
 ```bash
 fixture=$(mktemp -d /var/tmp/ch19-te.XXXXXXXX)
@@ -188,7 +189,7 @@ The helper reads each program from the corresponding rootless image, writes a fr
 **5. Set up the rootless launch commands. Tab B · VM workload account (barnbarn)**
 
 ```bash
-read -r -p 'Paste the fixture directory printed by almalinux: ' fixture
+read -r -p 'Paste the fixture directory printed by debian: ' fixture
 ls -lZ "$fixture"
 opts=(--pull=never --network none --user 10001:10001 --cap-drop all
       --security-opt no-new-privileges --read-only --read-only-tmpfs=false
@@ -287,14 +288,14 @@ podman rm -f "$py" "$go_id" "$pager"
 podman rmi --no-prune localhost/ch19-te-pager:lab
 ```
 
-**Tab A · VM administrator (almalinux)** — use the original shell that set `fixture`. Delete the labelled copies before removing their type definitions.
+**Tab A · VM administrator (debian)** — use the original shell that set `fixture`. Delete the labelled copies before removing their type definitions.
 
 ```bash
 rm -- "$fixture/python" "$fixture/go" "$fixture/less"
 rmdir -- "$fixture"
 sudo semodule -X 400 -r ch19_exec
 sudo semodule -lfull | grep -w ch19_exec
-getenforce
+/usr/sbin/getenforce
 ```
 
 Expect an empty module search and `Enforcing`. After an interrupted run, remove only the containers and fixture files created during that run. The earlier Unix-mode exercise used `restrict-exec.sh` to change execute bits. The SELinux experiments in this chapter use the separate pager Containerfile and do not invoke that script.

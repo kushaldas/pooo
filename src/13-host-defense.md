@@ -68,20 +68,11 @@ Read the local address and port together. A loopback bind restricts local ingres
 sudo semanage permissive -l
 ```
 
-Example output (excerpt) · exit 0
+Observed on the Debian validation guest: exit 0 with no output. No domain
+was listed as permissive. On your VM, investigate any listed workload domain;
+global enforcing mode alone does not exclude a domain-level exception.
 
-```text
-Builtin Permissive Types
-dhcpc_hook_t
-systemd_hibernate_resume_t
-systemd_zram_generator_t
-go_fdo_server_t
-…
-virtsecretd_t
-bootupd_t
-```
-
-The headings distinguish local permissive overrides from policy-supplied permissive types. Check specifically for the workload domain when investigating an unexpected success.
+Check specifically for the workload domain when investigating an unexpected success. Do not copy a permissive-type list from another distribution.
 
 **VM · administrator**
 
@@ -89,20 +80,7 @@ The headings distinguish local permissive overrides from policy-supplied permiss
 sudo nft list ruleset
 ```
 
-Example output (excerpt) · exit 0
-
-```text
-table inet firewalld { # progname firewalld
-	flags owner,persist
-	chain mangle_PREROUTING {
-		type filter hook prerouting priority mangle + 10; policy accept;
-		jump mangle_PREROUTING_POLICIES
-…
-	}
-}
-```
-
-The nftables inventory shows rules loaded on the guest. The active firewalld zone and the observed socket bind are additional evidence for the ingress path.
+On the tested Debian guest this command exited 0 with no rules. An empty ruleset does not provide a firewall boundary. On a managed host, identify which service owns the existing rules before changing them. Compare those rules with `ss -lntup` and the loopback publication in the container inspection; the socket bind is a separate ingress control.
 
 **barnbarn on VM:**
 
@@ -161,8 +139,8 @@ An absent or inactive socket is expected if no API client needs it. Podman CLI a
 1. On the **VM as administrator**, pick the actual privileged unit under review. This read-only example uses the SSH daemon.
 
 ```bash
-systemctl cat sshd.service
-systemctl show sshd.service -p User -p ExecStart -p FragmentPath -p DropInPaths
+systemctl cat ssh.service
+systemctl show ssh.service -p User -p ExecStart -p FragmentPath -p DropInPaths
 namei -l /usr/sbin/sshd
 ls -lZ /usr/sbin/sshd
 ```
@@ -181,7 +159,7 @@ Review supported kernel settings and unused services against the actual workload
 
 Security profiles should be evaluated in a snapshot with console recovery and service regression tests. Automated remediation can alter networking, authentication, mounts, or kernel configuration. A score alone is not an acceptance criterion.
 
-SSH to the lab as `almalinux` with your own authorized workstation key. Keep that credential in the administrative account. The non-sudo `barnbarn` account owns the rootless services.
+SSH to the lab as `debian` with your own authorized workstation key. Keep that credential in the administrative account. The non-sudo `barnbarn` account owns the rootless services.
 
 </details>
 

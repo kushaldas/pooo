@@ -93,6 +93,30 @@ The kernel reports the context of the process reading this file inside the conta
 
 Expected: the process is confined, and private mount categories correspond to its allocation. Use the actual output in the next chapter; empty labels or an unconfined domain are a stop condition.
 
+<details>
+<summary>Decide what to change after a permission error</summary>
+
+With this chapter’s web container still running, use the **VM · barnbarn** shell. These checks only read the lab site.
+
+```bash
+ls -ldZ "$HOME/container-lab/site" "$HOME/container-lab/site/index.html"
+podman inspect training-web --format '{{json .Mounts}}'
+podman exec training-web id
+podman exec training-web ls -ldZ /srv /srv/site /srv/site/index.html
+podman exec training-web cat /srv/site/index.html
+```
+
+1. Match the source directory and destination to the service contract.
+2. Inside the container, check traversal on each parent and read permission on the page for the displayed UID and groups.
+3. Compare `podman inspect --format '{{.ProcessLabel}}' training-web` with the page label above. If the read fails, use the timed audit search in [chapter 6](06-mcs.md#2-try-a-different-private-process-label) before attributing the failure.
+
+
+Suppose the content should be readable but the container returns an error. First check that the file exists and has the expected bytes from the host. Inspect the actual mount source and target. Use the payload UID and parent traversal permissions to evaluate DAC. Compare the actual process and file labels, including the categories. An unintended source directory or a missing private mount option can account for a denial under a correct policy.
+
+For ordinary host-managed paths use file-context rules and targeted restorecon. For a Podman private bind mount let the intended container apply its assigned private category to a dedicated source directory. Running restorecon on a live privately labelled tree can remove that assignment. Generating an allow rule from an unexplained denial could grant access that the service contract never required.
+
+</details>
+
 **Checkpoint:** explain why `chmod 777` cannot repair an SELinux denial, and why `:z` is not a stronger version of `:Z`.
 
 <details>

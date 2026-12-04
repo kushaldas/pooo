@@ -1,0 +1,46 @@
+; Debian 13 default-policy variant.
+; Process types for the three exercises.
+(type ch19_python_t)
+(type ch19_go_t)
+(type ch19_pager_t)
+(typeattribute ch19_domains)
+(typeattributeset ch19_domains (ch19_python_t ch19_go_t ch19_pager_t))
+(roletype system_r ch19_python_t)
+(roletype system_r ch19_go_t)
+(roletype system_r ch19_pager_t)
+(typeattributeset domain (ch19_domains))
+(typeattributeset container_domain (ch19_domains))
+(typeattributeset process_user_target (ch19_domains))
+(typeattributeset container_user_domain (ch19_domains))
+(typeattributeset container_system_domain (ch19_domains))
+(typeattributeset mcs_constrained_type (ch19_domains))
+(typeattributeset container_net_domain (ch19_domains))
+
+; These labels go only on copies of the programs selected by the administrator.
+(type ch19_python_exec_t)
+(type ch19_go_exec_t)
+(type ch19_less_exec_t)
+(typeattribute ch19_binaries)
+(typeattributeset ch19_binaries (ch19_python_exec_t ch19_go_exec_t ch19_less_exec_t))
+(typeattributeset file_type (ch19_binaries))
+(allow ch19_domains ch19_binaries (file (getattr open read map execute entrypoint execute_no_trans)))
+(allow container_engine_domain ch19_binaries (file (ioctl getattr open read map execute)))
+(allow conmon_domain ch19_binaries (file (getattr open read map execute)))
+
+; Remove inherited permissions for initial entry AND later in-domain exec.
+(typeattribute ch19_not_python)
+(typeattributeset ch19_not_python (not ch19_python_exec_t))
+(deny ch19_python_t ch19_not_python (file (entrypoint execute_no_trans)))
+(typeattribute ch19_not_go)
+(typeattributeset ch19_not_go (not ch19_go_exec_t))
+(deny ch19_go_t ch19_not_go (file (entrypoint execute_no_trans)))
+(typeattribute ch19_not_pager)
+(typeattributeset ch19_not_pager (not (or ch19_python_exec_t ch19_less_exec_t)))
+(deny ch19_pager_t ch19_not_pager (file (entrypoint execute_no_trans)))
+
+; The workload cannot change domain or change executable labels or bytes.
+(typeattribute ch19_all_types)
+(typeattributeset ch19_all_types (all))
+(deny ch19_domains ch19_all_types (process (transition dyntransition)))
+(deny ch19_domains ch19_all_types (file (relabelfrom relabelto)))
+(deny ch19_domains ch19_binaries (file (write append setattr unlink rename link)))

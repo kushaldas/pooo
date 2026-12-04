@@ -1,3 +1,12 @@
 #!/bin/sh
 # Address barnbarn's systemd user manager from the root login.
+. /etc/os-release
+if [ "$ID" = debian ]; then
+    exec /usr/sbin/runuser -u barnbarn -- /bin/sh -ec '
+        export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+        export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+        cd "$HOME"
+        exec /usr/bin/systemctl --user "$@"
+    ' mgr "$@"
+fi
 exec /usr/bin/systemctl --user --machine=barnbarn@.host "$@"

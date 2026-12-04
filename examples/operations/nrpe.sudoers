@@ -1,1 +1,1 @@
-nrpe ALL=(barnbarn) NOPASSWD: /usr/local/bin/check-training ""
+nagios ALL=(barnbarn) NOPASSWD: /usr/local/bin/check-training ""

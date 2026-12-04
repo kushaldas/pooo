@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Run as barnbarn. The administrator labels the private runtime directory before start.
 set -euo pipefail
-[[ $(id -un) == barnbarn && $(getenforce) == Enforcing ]]
+[[ $(id -un) == barnbarn && $(/usr/sbin/getenforce) == Enforcing ]]
 root=/var/tmp/vb20-lab
 mountpoint -q "$root/work"
 podman create --name ch20-verybad --network none \
-    --userns=keep-id:uid=10001,gid=10001 --user 10001:10001 \
+    --user 10001:10001 \
     --security-opt label=type:vb20_t --security-opt no-new-privileges \
     --read-only --read-only-tmpfs=false --cap-drop ALL --pids-limit 64 \
     --memory 192m --cpus 0.5 --http-proxy=false --ipc=private \

@@ -1,4 +1,4 @@
-"""Run as barnbarn on AlmaLinux against the loaded policy and live Quadlets."""
+"""Run as barnbarn on Debian against the loaded policy and live Quadlets."""
 import subprocess
 
 from setools import SELinuxPolicy, TERuleQuery
@@ -18,7 +18,7 @@ def check_grants(policy, domain, permission, expected, object_class="file"):
 
 
 def main():
-    if run("getenforce").stdout.strip() != "Enforcing":
+    if run("/usr/sbin/getenforce").stdout.strip() != "Enforcing":
         raise RuntimeError("This check requires enforcing SELinux")
     policy = SELinuxPolicy("/sys/fs/selinux/policy")
     for role, stem in (("proxy", "tunnelbana"), ("idp", "idp"), ("rp", "rp")):

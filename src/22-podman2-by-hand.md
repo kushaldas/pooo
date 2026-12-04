@@ -2,7 +2,7 @@
 
 Can an administrator install Caddy's executable and policy while the server runs entirely in `barnbarn`'s Podman store? By the end of the lab you should be able to point to the owner of the image, the source of the generated service, and the rule that permits its first executable.
 
-Use a dedicated AlmaLinux 10 x86_64 VM with SELinux enforcing, sudo as `almalinux`, working DNS and access to the AlmaLinux repositories and Docker Hub. Transfer the sources to `~/code` as described in [chapter 16](16-vm-handoff.md#transfer-the-sources-manually). This lab owns its guest's **entire podman2 catalog**. A Cosmos-managed host already has an owner for that file. Use a separate guest for the exercise. Choose a guest with loopback port 18082 and the category pair `c820,c821` available for this service.
+Use a dedicated Debian 13 x86_64 VM with SELinux enforcing, sudo as `debian`, working DNS and access to the Debian repositories and Docker Hub. Transfer the sources to `~/code` as described in [chapter 16](16-vm-handoff.md#transfer-the-sources-manually). This lab owns its guest's **entire podman2 catalog**. A Cosmos-managed host already has an owner for that file. Use a separate guest for the exercise. Choose a guest with loopback port 18082 and the category pair `c820,c821` available for this service.
 
 ## Start with the account
 
@@ -20,7 +20,7 @@ sudo /usr/local/sbin/bb info --format '{{.Host.Security.Rootless}} {{.Store.Grap
 sudo /usr/local/sbin/mgr is-active default.target
 ```
 
-Expect a locked password, the `nologin` shell, one group, a rootless store under `/home/barnbarn`, and an active user manager. Podman is daemonless. The persistent process that schedules the services is the systemd user manager for this UID. Linger lets it start at boot without a login. A container's payload UID is a separate choice. This Caddy profile uses the image's default user, which maps container root to the unprivileged host account.
+Expect a locked password, the `nologin` shell, one group, a rootless store under `/home/barnbarn`, and an active user manager. Podman is daemonless. The persistent process that schedules the services is the systemd user manager for this UID. Linger lets it start at boot without a login. A container's payload UID is a separate choice. The Debian Caddy Quadlet runs payload UID/GID 10001, mapped through barnbarn's subordinate IDs. Writable datasets must use that mapped ownership.
 
 <details>
 <summary>How does a root operator select the right store and manager?</summary>
@@ -41,7 +41,7 @@ Compare `sudo /usr/local/sbin/bb ps` with `sudo /usr/local/sbin/mgr list-units -
 
 ## Read the inputs before running them
 
-The example includes the released files from puppet-sunet tag `podman-2026-11-28-v02`, commit `560d0641d3b961851c9680a1cf88b724c7149b62`. The first two columns below explain what to look for in the release. The third gives the administrator's equivalent operation. [Tagged puppet-sunet sources](https://github.com/SUNET/puppet-sunet/tree/560d0641d3b961851c9680a1cf88b724c7149b62)
+The example derives from puppet-sunet tag `podman-2026-11-28-v02`, commit `560d0641d3b961851c9680a1cf88b724c7149b62`. The converger adds Debian policy-input labels, and the catalog selects the measured Debian Caddy variant. The first two columns below explain what to look for in the release. The third gives the administrator's equivalent operation. [Tagged puppet-sunet sources](https://github.com/SUNET/puppet-sunet/tree/560d0641d3b961851c9680a1cf88b724c7149b62)
 
 | Puppet source | What it supplies | What you do on the VM |
 | --- | --- | --- |
@@ -55,16 +55,16 @@ The example includes the released files from puppet-sunet tag `podman-2026-11-28
 **VM administrator.** Read the startup contract and find the canonical path Caddy executes. Identify the directories it needs to write.
 
 ```yaml
-{{#include ../examples/podman2/caddy/profile.yaml}}
+{{#include ../examples/podman2/caddy/debian-13/profile.yaml}}
 ```
 
 Caddy starts at `/usr/bin/caddy`, reads the Caddyfile in `/etc/caddy`, and can write to its separate `/config` and `/data` bindings. The profile records startup metadata, including a digest of relevant OCI settings. The executable declaration records its path and type. On a compatible update the bytes at that path may change.
 
 <details>
-<summary>Read the released CIL alongside the inventory</summary>
+<summary>Read the Debian CIL alongside the inventory</summary>
 
 ```lisp
-{{#include ../examples/podman2/caddy/sunet_podman2_caddy.cil}}
+{{#include ../examples/podman2/caddy/debian-13/sunet_podman2_caddy.cil}}
 ```
 
 Find the rule granting `entrypoint` on the executable type and the rule removing that permission for other types. Find the denial of `execute_no_trans`, which matters when an existing process tries to start another program. Compare the configuration directory's read permissions with the create and write permissions for data. The rules attach to process and object **types**. The catalog adds instance-specific MCS categories when it binds data.
@@ -83,7 +83,7 @@ The site supplies the following loopback listener and application configuration.
 
 ## Assemble the host-side files
 
-**VM administrator.** Use the trusted copy in almalinux's checkout. Before installing anything, check that port 18082 and the podman2 directories are unused.
+**VM administrator.** Use the trusted copy in debian's checkout. Before installing anything, check that port 18082 and the podman2 directories are unused.
 
 ```bash
 cd ~/code/examples/podman2
@@ -107,7 +107,7 @@ boot=/etc/systemd/system/sunet-podman2-boot.service
 for path in "$etc" "$bin" "$state" "$boot"; do
   test ! -e "$path" && test ! -L "$path" || { echo "Path already in use: $path"; exit 1; }
 done
-dnf -y install policycoreutils-python-utils python3-setools python3-pyyaml skopeo
+apt-get install -y policycoreutils-python-utils python3-setools python3-yaml
 install -d -m 0755 "$etc" "$bin" "$state"
 install -m 0755 image.py converge.py guard.py "$bin/"
 install -m 0644 boot.service "$boot"

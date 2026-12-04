@@ -2,7 +2,7 @@
 
 Can Django start the Python process it needs to serve a login and still receive *Permission denied* when it tries to start `/usr/bin/id`? Can Tunnelbana complete the same login with permission to start just one executable? You will make both predictions, sign in through a browser, and find the kernel decisions that explain the results.
 
-Three containers run on the x86_64 AlmaLinux 10 VM you selected with `ALMAHOST` in [the introduction](introduction.md#connect-to-your-vm). You will use the published Tunnelbana and Django images directly. Only the small Flask application needs an image build.
+Three containers run on the x86_64 Debian 13 VM you selected with `DEBIANHOST` in [the introduction](introduction.md#connect-to-your-vm). You will use the published Tunnelbana and Django images directly. Only the small Flask application needs an image build.
 
 | In order of a browser visit | Role in this login | Address |
 | --- | --- | --- |
@@ -11,6 +11,13 @@ Three containers run on the x86_64 AlmaLinux 10 VM you selected with `ALMAHOST` 
 | Django | The SAML **identity provider** (IdP). The learner enters a password here. | `https://idp.pooo.test:18444` |
 
 ## 1. Prepare the VM and inspect the images
+
+**VM administrator:** the default SUNET pull policy permits Docker Library only.
+Before this lab, review and run `sudo python3 ~/code/scripts/allow-course-images.py`.
+It adds only the Tunnelbana, Django IdP and uv repository scopes while retaining
+default rejection. Registry TLS remains enabled; this does not verify image
+signatures. `just identity` performs the same explicit setup.
+
 
 **Workstation.** Start in the course directory. If this is the first connection, verify the SSH host key as described in [chapter 16](16-vm-handoff.md). Prepare the two VM accounts and check that the baseline services work.
 
@@ -26,11 +33,11 @@ just ssh
 ```bash
 id -un
 uname -m
-getenforce
+/usr/sbin/getenforce
 sudo /usr/local/sbin/barnbarn-run
 ```
 
-Expect `almalinux`, `x86_64` and `Enforcing` before the switch. **Workload account.** In this shell, pull the two images. Inspect their startup commands before deciding which files should be executable.
+Expect `debian`, `x86_64` and `Enforcing` before the switch. **Workload account.** In this shell, pull the two images. Inspect their startup commands before deciding which files should be executable.
 
 ```bash
 cd ~/code/examples/tunnelbana
@@ -79,22 +86,22 @@ The IdP and RP interpreters have different bytes and different labels. The RP ru
 Here is the proxy module installed by the lab. Read the `allow` on `ch21_tunnelbana_exec_t` first. It gives the runtime access to the approved file and lets the proxy domain enter through it. Then read the two `deny` rules for `entrypoint` and `execute_no_trans`. The first removes entry permission for every other file type. The second removes subsequent direct execution for every file type, including the proxy’s own. This matters because the container-policy attributes at the top also supply inherited permissions.
 
 ```lisp
-{{#include ../examples/tunnelbana/ch21_tunnelbana.cil}}
+{{#include ../examples/tunnelbana/debian-13/ch21_tunnelbana.cil}}
 ```
 
 The Python module makes a different decision for each service. Find `execute_no_trans` in the IdP’s `allow`, then follow `ch21_except_idp_python` to see which targets lose that permission. For the RP, find the rule that removes it for all targets. Both domains retain the standard container MCS constraints. The final rules prevent domain changes, relabelling, and modification of the approved interpreters. A CIL `deny` removes matching permissions from the combined policy when it is compiled. [SELinux CIL access-vector rules](https://github.com/SELinuxProject/selinux/blob/main/secilc/docs/cil_access_vector_rules.md#deny)
 
 ```lisp
-{{#include ../examples/tunnelbana/ch21_python.cil}}
+{{#include ../examples/tunnelbana/debian-13/ch21_python.cil}}
 ```
 
 ## 3. Give SELinux three identifiable executable files
 
 Normally many executables inside an image share the same container file type. Granting that type entry permission would also admit utilities such as `id`. The lab gives SELinux three individually labelled files to distinguish. The image still supplies the application, modules, libraries and filesystem layout.
 
-The following steps describe what `just identity` runs in section 5. On the VM, **almalinux** runs `install-policy.sh` from its own course copy.
+The following steps describe what `just identity` runs in section 5. On the VM, **debian** runs `install-policy.sh` from its own course copy.
 
-1. The administrator pulls the published images into **almalinux’s rootless store**. For the RP it pulls the exact Python base digest from the RP Containerfile. For each image, `podman create --network none` creates a stopped container. `podman cp` copies the actual executable out of that filesystem. No application needs to run during extraction.
+1. The administrator pulls the published images into **debian’s rootless store**. For the RP it pulls the exact Python base digest from the RP Containerfile. For each image, `podman create --network none` creates a stopped container. `podman cp` copies the actual executable out of that filesystem. No application needs to run during extraction.
 2. The installer loads the two reviewed CIL modules at priority 400 with `sudo semodule -X 400 -i`. This declares the new types on the VM. On a repeat run it exports each installed module and compares it with the course source.
 3. Under `/var/lib/ch21-tunnelbana`, it installs root-owned copies with mode `0555`. For example, it applies `chcon -t ch21_idp_exec_t -l s0` to the staged IdP interpreter before moving it into place. Only these three files receive the executable types. The host’s own Python and its system binaries keep their original labels.
 4. The administrator also installs the four Quadlet sources in the root-owned directory for barnbarn’s UID. **barnbarn** pulls the service images into its own store and builds the RP. Before starting any unit, its installer compares the SHA-256 of each executable in the workload images with the administrator’s copy. A mismatch stops deployment. This checks the bytes of the three selected files.
@@ -116,7 +123,7 @@ The following steps describe what `just identity` runs in section 5. On the VM, 
 )
 ```
 
-The two paths differ. Expect identical hashes. The real installer performs extraction as almalinux, then uses administrator privileges to assign the special label to its root-owned copy. A label on one file persists independently of the image layers in Podman’s store.
+The two paths differ. Expect identical hashes. The real installer performs extraction as debian, then uses administrator privileges to assign the special label to its root-owned copy. A label on one file persists independently of the image layers in Podman’s store.
 
 A Quadlet then **bind-mounts** each approved copy read-only over the corresponding path in the container. The process sees the same executable bytes and the kernel sees the administrator-assigned type. Notice the two different mount options in the units below. An executable uses `:ro` to preserve its special type. A directory of service keys uses `:ro,Z` so Podman gives it the service’s private MCS categories. Using `:Z` on the executable would replace the type the allowlist depends on.
 
@@ -247,7 +254,7 @@ In the first row the categories match and the executable has the wrong **type**.
 sudo /usr/local/sbin/barnbarn-run cat /home/barnbarn/ch21-login/keys/learner.password
 ```
 
-**Workstation.** The Linux browser launcher needs NSS `certutil` (Debian/Ubuntu package `libnss3-tools`, Fedora `nss-tools`) and Google Chrome, or a Chromium executable selected with `CH21_CHROME`. From the course root run:
+**Workstation.** The Linux browser launcher needs NSS `certutil` (Debian package `libnss3-tools`) and Google Chrome, or a Chromium executable selected with `CH21_CHROME`. From the course root run:
 
 ```bash
 just identity-browser
@@ -286,7 +293,7 @@ for role in idp proxy rp; do podman logs --tail 10 "ch21-$role"; done
 
 If a process fails at startup, compare the actual executable type with the domain’s `entrypoint` grant in section 6. If a Django setup command or worker fails later, check `execute_no_trans`. For a file read or write, check the mount mode, UID mapping and MCS pair separately. A missing unit points to its Quadlet source or generator. A TLS error points to the hostname, certificate lifetime or lab CA. For an ACS error, check SAML metadata and the VM clock. If SSH cannot bind a workstation port, close the earlier browser or test tunnel.
 
-To pause the exercise, run `sudo /usr/local/sbin/mgr stop ch21-rp ch21-idp ch21-proxy` as almalinux. Run `just identity` from the workstation to resume. To retire it, first identify the containers and sources in the **VM administrator** shell.
+To pause the exercise, run `sudo /usr/local/sbin/mgr stop ch21-rp ch21-idp ch21-proxy` as debian. Run `just identity` from the workstation to resume. To retire it, first identify the containers and sources in the **VM administrator** shell.
 
 ```bash
 cd "/etc/containers/systemd/users/$(id -u barnbarn)"
@@ -305,19 +312,20 @@ sudo /usr/local/sbin/bb ps -a --filter name=ch21-
 (
   set -e
   cd ~/code/examples/tunnelbana
-  review=$(mktemp -d)
+  review=$(sudo mktemp -d /etc/selinux/sunet-pooo/review-XXXXXXXX)
+  sudo chcon -t semanage_store_t "$review"
   for module in ch21_tunnelbana ch21_python; do
-    (cd "$review" && sudo semodule -X 400 --cil -E "$module")
-    sudo cmp "$review/$module.cil" "$module.cil"
+    sudo sh -c 'cd "$1" && semodule -X 400 --cil -E "$2"' sh "$review" "$module"
+    sudo cmp "$review/$module.cil" "debian-13/$module.cil"
   done
   sudo rm -- /var/lib/ch21-tunnelbana/{tunnelbana,idp-python,rp-python}
   sudo rmdir /var/lib/ch21-tunnelbana
   sudo semodule -X 400 -r ch21_python -r ch21_tunnelbana
   sudo rm -- "$review"/{ch21_python,ch21_tunnelbana}.cil
-  rmdir "$review"
+  sudo rmdir "$review"
 )
 sudo semodule -lfull | awk '$2 == "ch21_tunnelbana" || $2 == "ch21_python"'
-getenforce
+/usr/sbin/getenforce
 ```
 
 Expect an empty module listing and `Enforcing`. The workload account’s `~/ch21-login` directory contains its database, private keys and learner credential. Keep it to repeat the exercise with the same identities. For a fresh enrollment, move it aside as barnbarn after stopping the services. The lab TLS certificates last 180 days.

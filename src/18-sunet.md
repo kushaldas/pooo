@@ -2,11 +2,11 @@
 
 **Goal:** preserve the operational capabilities you use from SUNET while adding explicit container confinement and testing the changed boundaries.
 
-[Chapter 22](22-podman2-by-hand.md) runs the released SUNET podman2 scripts by hand on AlmaLinux. [Chapter 23](23-podman2-updates.md) tests the resulting policy and follows a same-tag update and rollback through the running container.
+[Chapter 22](22-podman2-by-hand.md) runs the released SUNET podman2 scripts by hand on Debian. [Chapter 23](23-podman2-updates.md) tests the resulting policy and follows a same-tag update and rollback through the running container.
 
 This chapter is based on the user-provided local checkout `../puppet-sunet`, commit **`a522ef072b2c3c1bfeb7a5b8f83a8be055d3a7a5`**, inspected on 2026-11-18 with a clean working tree. The original requested [remote manifest](https://github.com/SUNET/puppet-sunet/blob/testing/manifests/dockerhost2.pp) could not be retrieved, so this is a comparison against that **local revision**, not an assertion about the current remote branch. The checkout was read, not modified.
 
-The source manages a Debian/Ubuntu Docker host, not an AlmaLinux host. Its behavior is spread across the manifest, templates, monitoring scripts, and Compose wrappers. Merely replacing `docker` with `podman` would miss important operational behavior.
+The source manages a Debian/Ubuntu Docker host, including the Debian family used here. Its behavior is spread across the manifest, templates, monitoring scripts, and Compose wrappers. Merely replacing `docker` with `podman` would miss important operational behavior.
 
 ## Source map
 
@@ -33,13 +33,13 @@ The surrounding Puppet catalog, Hiera overrides, external modules, firewall base
 
 The coverage column names the delivered implementation or the remaining site dependency. Chapter 16 records the observed outcomes.
 
-| SUNET behavior at the reviewed revision | Podman/AlmaLinux equivalent | Security or compatibility decision | Coverage |
+| SUNET behavior at the reviewed revision | Podman/Debian equivalent | Security or compatibility decision | Coverage |
 | --- | --- | --- | --- |
-| Docker package/version, Compose plugin/version, stable/edge/test repository parameters (S1/S4) | Distribution Podman/Quadlet RPMs managed through DNF and configuration management | Record RPM versions; define a controlled update policy; no Docker CE apt repository | DNF setup and just facts |
-| Apt repository priority 1 and explicit `docker-upgrade` helper (S4) | Explicit host package maintenance window and recorded DNF transaction | Preserve intentional upgrades without copying apt pin semantics | just update-runtime |
+| Docker package/version, Compose plugin/version, stable/edge/test repository parameters (S1/S4) | Versioned SUNET Podman/Quadlet Debian packages distributed through the podman organization’s signed APT repository | Record exact Debian package versions and validate a selected candidate before promotion | Chapter 2 and just facts |
+| Apt repository priority 1 and explicit `docker-upgrade` helper (S4) | Explicit host package maintenance window and recorded APT transaction for an explicitly selected candidate | Preserve intentional upgrades without copying apt pin semantics | just update-runtime |
 | jq and Python YAML dependencies for helpers (S1) | Dependencies follow rewritten monitoring tools | Quadlet itself does not require Compose YAML parsing | Dependencies installed by setup-vm.sh |
-| Removal of old Docker systemd overrides and `/etc/default/docker` (S1) | Migration inventory and targeted retirement of old units/configuration | Never delete legacy files on a live source host before rollback is secured | Fresh AlmaLinux VM; no Docker assets to retire |
-| Docker's own iptables/ip6tables and masquerade disabled (S2) | Choose one supported network/firewall ownership model for Podman | Do not transplant disabled Docker networking flags or flush Netavark rules | Netavark and pasta; VM firewall left under firewalld |
+| Removal of old Docker systemd overrides and `/etc/default/docker` (S1) | Migration inventory and targeted retirement of old units/configuration | Never delete legacy files on a live source host before rollback is secured | Fresh Debian VM; no Docker assets to retire |
+| Docker's own iptables/ip6tables and masquerade disabled (S2) | Choose one supported network/firewall ownership model for Podman | Do not transplant disabled Docker networking flags or flush Netavark rules | Netavark and pasta; host firewall remains administrator-owned |
 | Optional NAT; Docker IP forwarding follows `nat` (S1/S2) | Explicit routed versus NAT design for actual VM topology | Rootless baseline uses its helper; no promised bridge-level equivalence | Internal and bridge lab profiles; upstream routing is site-owned |
 | Configurable IPv4 pool, default `172.16.0.0/12`, `/24` allocations (S1/S2) | Explicit reviewed Podman networks or managed address pools | Avoid overlap with LAN/VPN; do not copy this broad range automatically | LAB_IPV4_CIDR and LAB_IPV6_CIDR |
 | Optional DNS override (S1/S2) | Per-container/network DNS configuration | Validate DNS and direct-IP egress separately; resolver configuration is not filtering | LAB_DNS and dual-stack service discovery |
@@ -108,7 +108,7 @@ The reviewed dockerhost2 manifest/templates do not configure this course's SELin
 
 | New requirement | Implementation in this course | Acceptance evidence |
 | --- | --- | --- |
-| Enforcing container policy | AlmaLinux `container-selinux`; no label disabling | Actual confined process label and enforcing policy |
+| Enforcing container policy | Debian `selinux-policy-default` plus the measured SUNET runtime adaptation; no label disabling | Actual confined process label and enforcing policy |
 | Private tenant data categories | Separate `:Z` mounts, no accidental shared `:z` | Chapter 6 allowed/denied/allowed experiment |
 | Reduced host authority | Dedicated rootless account plus non-root payload | Rootless engine, mapping, UID evidence |
 | Reduced kernel privilege | All capabilities dropped; NNP; default seccomp | Effective process status plus reviewed run flags |
@@ -431,9 +431,78 @@ Nov 18 22:43:25 localhost.localdomain training-web[41131]: 192.168.122.29 - - [1
 
 These entries match the workload UID and the named user unit in the host journal. Timestamps let you correlate unit lifecycle and HTTP requests.
 
+## Compare the two services’ SELinux labels
+
+The Python and Go services both use the process type `container_t` and both serve files of type `container_file_t`. Type alone gives you no way to distinguish Python’s content from Go’s. **Multi-Category Security (MCS)** adds categories to the level field. Think of each category as a membership tag. The container policy can compare the process’s categories with the file’s categories when deciding access.
+
+Podman assigns categories when it starts each ordinary private container. The `:Z` option on a bind mount tells Podman to label the designated host directory for that container’s private use. In this exercise, expect the reader and its own document root to carry the same pair. The numbers themselves have no application-specific meaning and can change on the next run.
+
+With both services running from the steps above, run the following as **barnbarn**. Compare their process types, categories, and the labels of their separate document roots.
+
+**VM · barnbarn**
+
+```bash
+podman inspect training-web training-go --format '{{.Name}} {{.ProcessLabel}} {{.MountLabel}}'
+```
+
+Example output · exit 0
+
+```text
+training-web system_u:system_r:container_t:s0:c379,c565 system_u:object_r:container_file_t:s0:c379,c565
+training-go system_u:system_r:container_t:s0:c534,c853 system_u:object_r:container_file_t:s0:c534,c853
+```
+
+Read across the first row. Python runs in `container_t` with categories `c379,c565`; its mount label ends with that same pair. Now read down to Go. Its domain is also `container_t`, but its pair is `c534,c853`. The next command checks what is actually on the host directories.
+
+**VM · barnbarn**
+
+```bash
+ls -Zd ~/container-lab/{site,go-site}
+```
+
+Example output · exit 0
+
+```text
+system_u:object_r:container_file_t:s0:c534,c853 /home/barnbarn/container-lab/go-site
+system_u:object_r:container_file_t:s0:c379,c565 /home/barnbarn/container-lab/site
+```
+
+Match each directory’s final category pair to its app in the preceding output. This verifies the host-side labels on the two document roots.
+
+**VM · barnbarn → container**
+
+```bash
+podman exec training-web cat /proc/self/attr/current
+```
+
+Example output · exit 0
+
+```text
+system_u:system_r:container_t:s0:c379,c565
+```
+
+The kernel reports the context of the process reading this file inside the container. Find container_t and compare its categories with the host-side inspection.
+
+**Test your interpretation.** Imagine Go receives a read-only mount of Python’s page, preserving the page’s existing label. Both processes run as UID 10001 and the file is mode 0644. Which field predicts the failed read?
+
+<details>
+<summary>Worked solution: compare the two readers with the same page</summary>
+
+1. On the deployed VM as **barnbarn**, print both process labels and the label of the actual Python page.
+
+```bash
+podman inspect --format '{{.Name}} {{.ProcessLabel}}' training-web training-go
+ls -Z "$HOME/container-lab/site/index.html"
+```
+
+2. Match the category list after `s0:` on the page to each process. In the recorded example Python had `c379,c565` and Go had `c534,c853`. Both processes used `container_t`.
+3. Predict that Python can read its page and the ordinary Go reader with the other pair will be refused if given that same privately labelled file. This comparison is a prediction. [Chapter 6](06-mcs.md) runs the owner, other-reader and matching-level controls against one canary.
+
+</details>
+
 ## Operate the migrated pair
 
-The installer enables persistent per-UID journals and flushes the journal after applying the storage budget. This lets barnbarn read its own user-unit logs on a fresh AlmaLinux installation.
+The installer enables persistent per-UID journals and flushes the journal after applying the storage budget. This lets barnbarn read its own user-unit logs on a fresh Debian installation.
 
 Run these recipes from the **workstation** at the project root. `just deploy` uses the existing verified SSH host key, copies the course scripts and examples into the VM, provisions the workload account and rebuilds both apps. It installs a VM-wide journal budget of 64 MiB volatile or 256 MiB persistent storage and seven days maximum retention. Check the budget before using this recipe on another machine.
 
@@ -445,14 +514,14 @@ Run these recipes from the **workstation** at the project root. `just deploy` us
 | Check service age | `just monitor` | Critical below 60 seconds, warning below 120, OK thereafter if the other tests pass. Planned restarts also reset the clock. |
 | Recover sustained failure | `just remediate` | Restarts a managed unit only when its probe failing streak exceeds five. Operator-invoked, as distinct from an automatic restart policy. |
 | Review an update | `just freshness` | Checks the recorded build base against the Debian tag’s index or its Linux amd64 manifest, then checks both running image IDs. Debian package and Go source changes still require a rebuild. |
-| Update host runtime packages | `just update-runtime` | Runs DNF against configured distribution repositories for the runtime packages. Review the DNF transaction and rerun validation after any update. |
+| Update host runtime packages | `just update-runtime` | Stops with the explicit-candidate installation instructions from chapter 2. Review candidate versions from the SUNET APT repository, preview the complete transaction and rerun validation after updating. |
 | Restore deployed image IDs | `just rollback` | Reassigns both lab tags to the saved pair and restarts their units. Unit source, site data and database schema require their own rollback procedures. |
 | Preview cleanup | `just cleanup-plan` | Lists eligible retired training tags. An empty list is normal after initial deployment. |
 | Check private network connectivity | `just network` | Checks peer DNS and HTTP over both IP families on a separate internal network. |
 
 The cleanup service and deployment take the same lock. Cleanup considers only deployment-created retired tags at least 24 hours old. Images still held by another tag or a container are retained. This narrower candidate set protects release names, rollback images and unrelated repositories. The daily timer records success only after completing the scan. The monitor checks both the last service result and the age of the success timestamp. An age over 25 hours is warning; over 49 hours is critical.
 
-For an existing AlmaLinux NRPE installation with the nrpe user and /etc/nrpe.d include directory, setup installs the fixed check_training command and validates the sudoers fragment. The command runs as barnbarn and accepts no arguments. The training VM did not have an NRPE daemon. A monitoring server, its allowlist, TLS, log forwarding, upstream routing and production ingress require deployment-specific endpoints.
+For an existing Debian NRPE installation with the nagios user and /etc/nagios/nrpe.d include directory, setup installs the fixed check_training command and validates the sudoers fragment. The command runs as barnbarn and accepts no arguments. The training VM did not have an NRPE daemon. A monitoring server, its allowlist, TLS, log forwarding, upstream routing and production ingress require deployment-specific endpoints.
 
 As **VM administrator**, inspect journal usage and the workload logs. As **barnbarn**, inspect the scheduled job separately.
 
@@ -533,17 +602,9 @@ Read these in order after the pair is deployed. The final three recipes change V
 just facts
 ```
 
-Example output · exit 0
+Expected: `backend=netavark rootless=true runtime=crun`, followed by the installed SUNET package and Debian base-policy versions. Record your output for the selected candidate.
 
-```text
-backend=netavark rootless=true runtime=crun
-podman-6.1.1-1.el10_3.alma.1.x86_64
-crun-1.30.1-2.el10_2.x86_64
-container-selinux-2.250.0-1.el10.noarch
-bash scripts/deploy-lab.sh facts
-```
-
-Read backend, rootless and runtime together. The following RPM lines identify the implementations on this guest.
+Read backend, rootless and runtime together. The following package lines identify the implementations on this guest.
 
 **Workstation**
 
@@ -658,26 +719,11 @@ curl: (56) Recv failure: Connection reset by peer
 
 The helper restarted the units using the saved image pair and fetched both greetings. This lab rollback retains the current content directories.
 
-**Workstation**
-
-```bash
-just update-runtime
-```
-
-Example output (excerpt) · exit 0
-
-```text
-AlmaLinux 10 - AppStream                        4.8 kB/s | 3.8 kB     00:00
-AlmaLinux 10 - BaseOS                           4.7 kB/s | 3.8 kB     00:00
-AlmaLinux 10 - CRB                              4.9 kB/s | 3.8 kB     00:00
-AlmaLinux 10 - Extras                           4.3 kB/s | 3.3 kB     00:00
-Dependencies resolved.
-…
-skopeo-1.24.0-3.el10_3.x86_64
-bash scripts/deploy-lab.sh update-runtime
-```
-
-DNF checked the enabled AlmaLinux repositories for the scoped runtime packages. The resulting RPM versions tell you what was actually installed.
+Runtime updates use an explicitly selected package candidate. Follow
+[chapter 2](02-host.md) and preserve a stopped-VM snapshot before changing the
+runtime/store. `just update-runtime` intentionally stops with that instruction;
+it does not upgrade to whatever happens to be newest in APT. Re-run the runtime,
+network, application and containment checks after installing a candidate.
 
 **Workstation**
 
@@ -688,7 +734,6 @@ just deploy
 Example output (excerpt) · exit 0
 
 ```text
-go version go1.27.4 linux/amd64
 Successfully tagged localhost/training-web:candidate
 Successfully tagged localhost/training-go:candidate
 Hello from a contained training service

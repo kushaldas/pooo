@@ -1,0 +1,52 @@
+checks:
+- validate configuration
+- HTTPS reverse proxy
+- reload configuration
+datasets:
+  conf:
+    access: ro
+    gid: 10001
+    kind: dir
+    target: /etc/caddy
+    type: sunet_podman2_caddy_conf_t
+    uid: 10001
+  config:
+    access: rw
+    gid: 10001
+    kind: dir
+    target: /config
+    type: sunet_podman2_caddy_config_t
+    uid: 10001
+  data:
+    access: rw
+    gid: 10001
+    kind: dir
+    target: /data
+    type: sunet_podman2_caddy_data_t
+    uid: 10001
+dependencies: []
+domain: sunet_podman2_caddy_t
+executables:
+- access: runtime
+  path: /usr/bin/caddy
+  type: sunet_podman2_caddy_caddy_exec_t
+  target: /usr/bin/caddy
+  alias_targets: {}
+module: sunet_podman2_caddy
+revision: '1'
+tag: docker.io/library/caddy:2
+platform: linux/amd64
+startup:
+  Entrypoint: null
+  Cmd:
+  - caddy
+  - run
+  - --config
+  - /etc/caddy/Caddyfile
+  - --adapter
+  - caddyfile
+  User: null
+  WorkingDir: /srv
+  config_sha256: 9e71fc7ab32ea8fa89f13a37d1085bc1aae4c2980deed5c458bf44dabfa5c520
+unit_contract:
+  User: 10001:10001

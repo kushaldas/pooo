@@ -3,6 +3,7 @@
 set -euo pipefail
 dest=/var/tmp/ch20-programs
 sudo mkdir -m 0755 "$dest"   # Fail if the path already exists.
+sudo chcon -t container_file_t -l s0 "$dest"
 cd /  # The workload UID must be able to traverse the Podman working directory.
 copy_program() {
     local name=$1 image=$2 executable=$3

@@ -56,16 +56,8 @@ Keep administrative automation outside the compromised application's writable pa
 <summary>Draw the data flow</summary>
 
 1. Draw four stops: workstation `127.0.0.1:18080` → SSH → VM `127.0.0.1:8080` → container port 8080. Add a separate arrow from the server to `/srv/site/index.html`.
-2. Once the service runs, use the **VM · barnbarn** shell to identify the host source and whether the container can write through that mount.
-
-```bash
-podman port training-web
-podman inspect training-web --format '{{json .Mounts}}'
-ls -l "$HOME/container-lab/site/index.html"
-```
-
-3. Find the entry with destination `/srv/site` and check for a read-only mount. The host owner still controls the backing file.
-
+2. On the **workstation**, inspect `examples/quadlet/training-web.container`. Find `PublishPort` and `Volume`. The `ro` mount option requests read-only content inside the container; the workload account still owns the backing file on the host.
+3. Mark those boundaries on your diagram. [Chapter 4](04-first-container.md#trace-the-running-service) checks the real ports and mounts after starting the application.
 
 Trace a request from the workstation tunnel to VM loopback, through the port forward to port 8080, then to /srv/site/index.html. Mark who can change that file. The learner acting as barnbarn can edit it on the host. The confined Python process needs only read access.
 
@@ -73,46 +65,23 @@ Trace a request from the workstation tunnel to VM loopback, through the port for
 
 ## Which user and which kernel?
 
-On the prepared VM as **barnbarn**, with the Python service running:
-
-**VM · barnbarn → container**
-
-```bash
-podman exec training-web id -u
-```
-
-Example output · exit 0
-
-```text
-10001
-```
-
-10001 is the running application UID inside the container. Compare it with the workload account’s host UID in chapter 3.
-
-**VM · barnbarn → container**
+Use the **VM administrator (`debian`)** shell opened in the introduction. No
+Podman installation, workload account or running container is needed yet.
 
 ```bash
-podman exec training-web uname -r
-```
-
-Example output · exit 0
-
-```text
-6.12.0-264.16.1.el10_3.x86_64
-```
-
-Record the kernel release seen by this container process. The next command asks the guest OS the same question.
-
-**VM · barnbarn**
-
-```bash
+id -un
+id -u
+cat /etc/os-release
 uname -r
+uname -m
 ```
 
-Example output · exit 0
+Expect the login name `debian`, Debian 13 in `/etc/os-release`, and `x86_64`.
+Record your actual numeric UID and kernel release; they depend on the VM image
+and its installed updates. These commands describe the VM you logged into.
 
-```text
-6.12.0-264.16.1.el10_3.x86_64
-```
-
-The matching releases illustrate the shared kernel boundary between this guest and its containers.
+[Chapter 2](02-host.md) installs Podman and activates SELinux.
+[Chapter 3](03-rootless.md) creates `barnbarn` and explains its UID mapping.
+After starting the Python container in [chapter 4](04-first-container.md#compare-host-and-container-identities),
+you will compare its UID and kernel with this host. Containers have their own
+userspace files and user namespace, but share the VM's kernel.

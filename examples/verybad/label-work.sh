@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run as almalinux after podman create and before podman start.
+# Run as debian after podman create and before podman start.
 set -euo pipefail
 cd /  # The workload UID must be able to traverse the Podman working directory.
 label=$(sudo /usr/local/sbin/bb inspect \
@@ -13,7 +13,8 @@ mountpoint -q "$work"
 sudo chcon -hR -l "$level" "$root/rootfs"
 sudo chcon -t vb20_work_t -l "$level" "$work"
 # Same owner, mode and category as a writable file, different SELinux type.
-sudo -u barnbarn bash -c 'set -C; printf "reference\n" > "$1/readonly-control"' _ "$work"
+sudo bash -c 'set -C; printf "reference\n" > "$1/readonly-control"' _ "$work"
+sudo chown --reference="$work" "$work/readonly-control"
 sudo chmod 0600 "$work/readonly-control"
 sudo chcon -t vb20_release_t -l "$level" "$work/readonly-control"
 sudo ls -Zd "$work" "$work/readonly-control"

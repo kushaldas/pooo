@@ -17,4 +17,5 @@ copy_program python localhost/training-web:lab /usr/bin/python3
 copy_program go localhost/training-go:lab /usr/local/bin/training-go
 copy_program less localhost/ch19-te-pager:lab /usr/bin/less
 chmod 0755 "$dest"
+sudo chcon -t container_file_t -l s0 "$dest"
 ls -lZ "$dest"

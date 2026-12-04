@@ -1,6 +1,6 @@
 [book]
 title = "Containing a Compromised Web Application"
-description = "AlmaLinux 10, rootless Podman, Quadlet, and SELinux MCS — a practical training course"
+description = "Debian 13, rootless Podman, Quadlet, and SELinux MCS — a practical training course"
 authors = ["Kushal Das"]
 language = "en"
 src = "src"

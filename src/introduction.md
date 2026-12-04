@@ -1,6 +1,6 @@
 # Containing a compromised web application
 
-We will build a small container service, give it only what it needs, and check what an attacker could do after gaining code execution inside it. The host will be **AlmaLinux 10**. Podman runs containers, Quadlet describes how systemd manages them, and SELinux helps decide which host objects their processes may access.
+We will build a small container service, give it only what it needs, and check what an attacker could do after gaining code execution inside it. The host will be **Debian 13**. Podman runs containers, Quadlet describes how systemd manages them, and SELinux helps decide which host objects their processes may access.
 
 **The objective is containment, not a promise of zero escapes.** Containers share the host kernel. A kernel or runtime vulnerability can cross these boundaries. If your requirement is to withstand an unknown kernel escape, use a separate VM boundary for each trust domain in addition to these controls.
 
@@ -8,12 +8,12 @@ We will build a small container service, give it only what it needs, and check w
 
 ### Connect to your VM
 
-Use your own x86_64 AlmaLinux 10 VM with SELinux enforcing. Log in with the cloud image’s `almalinux` administrator account. The deployment recipes use SSH key authentication and unattended sudo. Get the VM's hostname or reachable IP address from your VM provider or its console. At the console, run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` and keep the fingerprint for the first connection.
+Use your own fresh x86_64 Debian 13 VM. Chapter 2 installs Podman and activates SELinux before any containment exercise. Log in with the cloud image’s `debian` administrator account. The deployment recipes use SSH key authentication and unattended sudo. Get the VM's hostname or reachable IP address from your VM provider or its console. At the console, run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` and keep the fingerprint for the first connection.
 
-**Workstation.** Set `ALMAHOST` to your VM’s hostname or IP address. The recipes supply the SSH username `almalinux`. In the directory containing the course’s `justfile`, put the following line in your local `.envrc`, replacing the example hostname with your own.
+**Workstation.** Set `DEBIANHOST` to your VM’s hostname or IP address. The recipes supply the SSH username `debian`. In the directory containing the course’s `justfile`, put the following line in your local `.envrc`, replacing the example hostname with your own.
 
 ```bash
-export ALMAHOST=vm.example.org
+export DEBIANHOST=vm.example.org
 ```
 
 With the direnv shell hook enabled, review the file and run `direnv allow` from the course directory. Direnv then exports the variable whenever you enter that directory. If you use a shell without direnv, run the export in each workstation terminal you use for the labs.
@@ -21,26 +21,28 @@ With the direnv shell hook enabled, review the file and run `direnv allow` from 
 Open the first SSH connection from that terminal.
 
 ```bash
-ssh -o HostKeyAlgorithms=ssh-ed25519 -o ConnectTimeout=8 "almalinux@${ALMAHOST:?Set ALMAHOST first}"
+ssh -o HostKeyAlgorithms=ssh-ed25519 -o ConnectTimeout=8 "debian@${DEBIANHOST:?Set DEBIANHOST first}"
 ```
 
-Compare SSH's fingerprint with the one from the console before accepting it. Once logged in, run `id -un` and `getenforce`. Expect `almalinux` and `Enforcing`. For the automated deployment, check that `sudo -k -n id -u` prints `0`. Run `exit` to return to the workstation. You can now use `just ssh` from the course directory to reconnect to this VM.
+Compare SSH's fingerprint with the one from the console before accepting it. Once logged in, run `id -un` and `cat /etc/os-release`. Expect `debian` and Debian 13. Complete [host preparation](02-host.md) before deployment or containment tests; a fresh Debian image may have SELinux disabled. For the automated deployment, check that `sudo -k -n id -u` prints `0`. Run `exit` to return to the workstation. You can now use `just ssh` from the course directory to reconnect to this VM.
 
 ### Choose how to set up the labs
 
-- **Work through the chapters by hand.** Start as `almalinux`. Transfer the course files to the VM using the [manual transfer instructions](16-vm-handoff.md#transfer-the-sources-manually). In [chapter 3](03-rootless.md), run `sudo bash scripts/setup-barnbarn.sh` from `~/code` on the VM. That step creates the locked workload account and installs the operator commands.
+First install the SUNET packages from the public APT repository and activate Debian SELinux as described in [chapter 2](02-host.md). Both paths below require enforcing mode.
+
+- **Work through the chapters by hand.** Start as `debian`. Transfer the course files to the VM using the [manual transfer instructions](16-vm-handoff.md#transfer-the-sources-manually). In [chapter 3](03-rootless.md), run `sudo bash scripts/setup-barnbarn.sh` from `~/code` on the VM. That step creates the locked workload account and installs the operator commands.
 - **Start with the running example.** From the workstation, run `just deploy`, then `just verify`. Deployment runs the same chapter 3 setup and starts the Python and Go services. To switch to the manual exercises afterward, run `just reset-lab` from the workstation as described in chapter 3.
 
 **After setup**, use `sudo /usr/local/sbin/bb ps` on the VM to list containers in the `barnbarn` store. Use `sudo /usr/local/sbin/mgr is-active default.target` to check that account's systemd user manager. For exercises labelled **workload account**, `sudo /usr/local/sbin/barnbarn-run` opens a shell as `barnbarn`. All three helpers are installed by the setup script.
 
 ### Follow a lab
 
-Read the question, predict the result, run the command in the indicated shell, and compare your evidence with the worked solution. Keep the same shell for steps that share variables. Addresses, numeric IDs, package versions and timestamps in example output come from particular runs and will vary on your VM.
+Read the question, predict the result, run the command in the indicated shell, and compare your evidence with the worked solution. Keep the same shell for steps that share variables. Output labelled **Example** illustrates the fields to inspect; addresses, IDs, versions and timestamps will vary on your VM. Only results explicitly recorded as Debian observations establish a measured Debian outcome.
 
 | Label | Where to run it |
 | --- | --- |
 | **Workstation** | Where this course lives. Run just, SSH, book builds and browser tests here. |
-| **Admin on VM** | The `almalinux` account with sudo on the remote machine |
+| **Admin on VM** | The `debian` account with sudo on the remote machine |
 | **barnbarn on VM** | The dedicated, non-sudo account running the application |
 | **Container** | A command explicitly invoked through `podman exec` or `podman run` |
 
@@ -57,7 +59,7 @@ An SSH tunnel lets you use the service without opening a public port. Later exer
 <details>
 <summary>What “application compromise” means in these labs</summary>
 
-Assume an attacker can run arbitrary instructions as the application's existing UID, inspect its environment, read its files, and initiate any network connection its environment allows. We simulate this through short `podman exec` probes as the normal application user. We do not introduce an intentionally vulnerable web endpoint or run an escape exploit.
+Assume an attacker can run arbitrary instructions as the application's existing UID, inspect its environment, read its files, and initiate any network connection its environment allows. We simulate this through short `podman exec` probes as the normal application user. The baseline uses these probes; chapter 20 additionally exercises the unchanged Verybad application through its intentionally unsafe HTTP handlers on private loopback. No escape exploit is used.
 
 A compromised service can still read its own secrets, corrupt its writable data, send misleading responses, and consume its assigned resources. If it has a database credential, SELinux cannot make that credential harmless. If it is allowed to reach a host administration API, a filesystem label cannot protect that API from valid authenticated requests.
 
@@ -65,36 +67,10 @@ The account launching a rootless container is a separate trust boundary. Someone
 
 </details>
 
-## Read the running lab identity
+## Host and container identity
 
-On the VM as **almalinux**:
-
-**VM · administrator**
-
-```bash
-cat /etc/os-release | head -n 3
-```
-
-Example output · exit 0
-
-```text
-NAME="AlmaLinux"
-VERSION="10.3 (Mauve Lion)"
-RELEASE_TYPE=stable
-```
-
-The release file identifies the guest OS. Debian appears later inside the application images; this result describes the VM.
-
-**VM · administrator**
-
-```bash
-getenforce
-```
-
-Example output · exit 0
-
-```text
-Enforcing
-```
-
-Enforcing means the kernel applies SELinux policy to access attempts. This is the starting condition for the denial exercises.
+The VM and the training images both use Debian, with independent filesystems
+and package databases. The kernel and loaded SELinux policy belong to the VM.
+[Chapter 1](01-threat-model.md#which-user-and-which-kernel) starts with host-only
+identity checks. Chapter 2 installs the runtime and policy tools; chapter 4
+compares the host and container after the first service starts.

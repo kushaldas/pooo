@@ -7,7 +7,8 @@ from pathlib import Path
 import yaml
 
 here = Path(__file__).resolve().parent / "caddy"
-profile = yaml.safe_load((here / "profile.yaml").read_text())
+policy_dir = here / "debian-13"
+profile = yaml.safe_load((policy_dir / "profile.yaml").read_text())
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--course-registry", action="store_true", help="use the loopback update fixture")
 if parser.parse_args().course_registry:
@@ -22,7 +23,7 @@ print(json.dumps({
     "name": "course-caddy",
     "source": "sunet/caddy/1",
     "profile": profile,
-    "cil": (here / (profile["module"] + ".cil")).read_text(),
+    "cil": (policy_dir / (profile["module"] + ".cil")).read_text(),
     "quadlet": (here / "course-caddy.container").read_text(),
     "level": level,
     "bindings": bindings,

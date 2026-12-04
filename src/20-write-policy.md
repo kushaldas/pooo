@@ -6,11 +6,11 @@ The [final exercise](#9-confine-the-verybad-rust-web-service) applies these rule
 
 You can start this lab after removing the chapter 19 module and containers. Chapter 20 creates its own module, labelled files and services.
 
-**Prerequisites.** Use the enforcing disposable AlmaLinux VM, both chapter 4 images and the current course files in both accounts’ `~/code`. If the examples are missing, use [the source transfer procedure](16-vm-handoff.md#transfer-the-sources-manually). The VM needs Debian repository and Redis image registry access during preparation. Port 18082 on VM and workstation loopback must be free.
+**Prerequisites.** Use the enforcing disposable Debian VM, both chapter 4 images and the current course files in both accounts’ `~/code`. If the examples are missing, use [the source transfer procedure](16-vm-handoff.md#transfer-the-sources-manually). The VM needs Debian repository and Redis image registry access during preparation. Port 18082 on VM and workstation loopback must be free.
 
 ## Open two terminal tabs on your workstation
 
-Both tabs connect to the **same VM**. Keep tab A logged in as `almalinux` for SELinux administration. Use tab B as `barnbarn` for rootless Podman. When a step names a tab, switch to that tab and continue in its existing shell.
+Both tabs connect to the **same VM**. Keep tab A logged in as `debian` for SELinux administration. Use tab B as `barnbarn` for rootless Podman. When a step names a tab, switch to that tab and continue in its existing shell.
 
 **Tab A · workstation.** Open a terminal in the directory containing this course’s `justfile`. On the course workstation, run:
 
@@ -25,7 +25,7 @@ just ssh
 id -un
 ```
 
-Expect `almalinux`. Leave this tab open.
+Expect `debian`. Leave this tab open.
 
 **Tab B · workstation.** Open a **new terminal tab** on your workstation. Connect a second time:
 
@@ -34,7 +34,7 @@ cd ~/code/pooo
 just ssh
 ```
 
-**Tab B · VM administrator.** At the new `almalinux` prompt, switch to the workload account:
+**Tab B · VM administrator.** At the new `debian` prompt, switch to the workload account:
 
 ```bash
 sudo /usr/local/sbin/barnbarn-run
@@ -57,23 +57,23 @@ Keep tabs A and B open until step 8. Tab A will hold the path to your policy dra
 
 ## 1. Give the module a place to live
 
-**Tab A · VM administrator (almalinux)**
+**Tab A · VM administrator (debian)**
 
 ```bash
 cd ~/code/examples/policy-counter
 src=$PWD
 draft=$(mktemp -d "$HOME/ch20-policy.XXXXXXXX")
-getenforce
-rpm -q libsepol container-selinux
+/usr/sbin/getenforce
+dpkg-query -W libsepol2 selinux-policy-default
 sudo semodule -lfull | grep -w ch20_counter
 ```
 
 <details>
 <summary>Read the six setup commands</summary>
 
-- `cd` opens almalinux’s copy of the example. `src=$PWD` saves the current directory so you can return to it later.
+- `cd` opens debian’s copy of the example. `src=$PWD` saves the current directory so you can return to it later.
 - `mktemp -d` creates a new private directory under your home and substitutes a unique suffix for the Xs. `draft=$(…)` stores the actual path.
-- `getenforce` reads the current SELinux mode. `rpm -q` reports the installed versions of the policy library and the distribution’s container policy.
+- `/usr/sbin/getenforce` reads the current SELinux mode. `dpkg-query -W` reports the installed versions of the policy library and the distribution’s container policy.
 - `sudo semodule -lfull` lists installed modules and priorities. The pipe sends that list to `grep -w`, which shows only lines containing the full name `ch20_counter`. No match is expected on a fresh run.
 
 </details>
@@ -83,7 +83,7 @@ Expect `Enforcing`. An empty module search means you can continue. If the search
 <details>
 <summary>A previous run left ch20_counter installed. How do I check and remove it?</summary>
 
-**1. Tab A · almalinux. Identify the installed module.** Run:
+**1. Tab A · debian. Identify the installed module.** Run:
 
 ```bash
 sudo semodule -lfull | awk '$2 == "ch20_counter"'
@@ -92,13 +92,14 @@ sudo semodule -lfull | awk '$2 == "ch20_counter"'
 The first column is the priority. This chapter installs `ch20_counter` at **400**. If you see another priority or more than one row, leave those installations in place and check with the VM administrator. For a single row at 400, export the installed policy into a fresh directory and compare it with the course source:
 
 ```bash
-review=$(mktemp -d)
-(cd "$review" && sudo semodule -X 400 --cil -E ch20_counter)
-cat "$HOME"/code/examples/policy-counter/policy/*.cil > "$review/reference.cil"
+review=$(sudo mktemp -d /etc/selinux/sunet-pooo/review-XXXXXXXX)
+sudo chcon -t semanage_store_t "$review"
+sudo sh -c 'cd "$1" && semodule -X 400 --cil -E ch20_counter' sh "$review"
+cat "$HOME"/code/examples/policy-counter/policy/debian-13/*.cil | sudo tee "$review/reference.cil" >/dev/null
 sudo diff -u "$review/reference.cil" "$review/ch20_counter.cil"
 ```
 
-In the first listing, `awk` keeps rows whose second column exactly matches the module name. In the comparison block, `review=$(mktemp -d)` creates a scratch directory. Parentheses run the export in a temporary shell, so tab A keeps its current directory. `&&` makes the export conditional on entering the directory successfully. `-X 400` selects the priority, `--cil` requests CIL text, and `-E` extracts the installed module. The next line joins the numbered reference fragments into one file. `diff -u` shows any changed lines with surrounding context.
+In the first listing, `awk` keeps rows whose second column exactly matches the module name. The review directory is private to root and has type `semanage_store_t`, which lets Debian's policy-management domain write the export. `sudo sh` enters that directory as root. `-X 400` selects the priority, `--cil` requests CIL text, and `-E` extracts the installed module. The next line joins the numbered reference fragments into one file. `diff -u` shows any changed lines with surrounding context.
 
 An empty diff with exit status 0 means the installed text matches the course copy. If the texts differ, keep the export and inspect the differences before deleting an installation that may contain someone’s edits.
 
@@ -116,17 +117,17 @@ Look for `ch20_python_t`, `ch20_go_t` or `ch20_redis_t` in the third column. If 
 
 </details>
 
-We tested the CIL `deny` statement with libsepol 3.11 on AlmaLinux 10.3. Use the local compiler as the compatibility check.
+The Debian validation guest accepted CIL `deny` statements with libsepol 3.8.1. Use the local compiler as the compatibility check.
 
 CIL is the text language that the policy compiler reads. A **type** names a security identity; a process type is called a **domain**. A **type attribute** is a named set of types. Put the common container behavior in one fragment and add each workload to it later.
 
-**Tab A · VM administrator (almalinux)** — create the first fragment in your own draft:
+**Tab A · VM administrator (debian)** — create the first fragment in your own draft:
 
 <div class="numbered-policy heredoc">
 
 ```bash
 cat > "$draft/00-common.cil" <<'CIL'
-{{#include ../examples/policy-counter/policy/00-common.cil}}
+{{#include ../examples/policy-counter/policy/debian-13/00-common.cil}}
 CIL
 ```
 
@@ -136,27 +137,16 @@ CIL
 
 **How to read the file, in order.** In CIL, parentheses group a statement and its arguments. A line beginning with `;` is a comment for the reader. Blank lines separate ideas. The gutter counts only the CIL file, including its blank line. To see the same numbering in **tab A**, run `nl -ba "$draft/00-common.cil"`.
 
-1. **Line 1, the first comment.** The author describes two groups the lab will need. One will contain the identities of running workloads. The other will contain the labels assigned to their program files.
-2. **Line 2, `(typeattribute ch20_domains)`.** Create a name for the first group. Think of it as an empty list headed “our workload domains.” In step 2 you will put the Python domain on this list.
-3. **Line 3, `(typeattribute ch20_programs)`.** Create the second empty group. Its members will be *file types*, such as the type for the approved Python executable. The list contains SELinux names. Step 5 connects those names to actual files.
-4. **Line 4, `(typeattributeset domain (ch20_domains))`.** Read the outer name first: “Include the members of our group in the existing `domain` group.” This makes policy rules written for process domains apply to them. Later membership works too. When you add Python to `ch20_domains`, Python also belongs to `domain`.
-5. **Line 5, `(typeattributeset container_domain (ch20_domains))`.** Include our workloads in the distribution’s group for container processes. Rules in the installed policy that refer to `container_domain` now cover our workloads.
-6. **Line 6, `(typeattributeset svirt_sandbox_domain (ch20_domains))`.** Include them in the sandbox group used by the installed container policy. Recall the primer’s file-read rule whose source was `svirt_sandbox_domain`: membership lets that rule cover our reader too.
-7. **Line 7, `(typeattributeset mcs_constrained_type (ch20_domains))`.** Put the workloads under the policy’s MCS category checks. Podman assigns the category pair at launch. This line makes the category restrictions apply when, for example, a process tries to read another container’s private data.
-8. **Line 8, `(typeattributeset sandbox_net_domain (ch20_domains))`.** Include the workloads in the sandbox networking group. This makes its SELinux networking rules available to Python and Redis. Quadlet later supplies the network connection and publishes the web port.
-9. **Line 9, `(typeattributeset file_type (ch20_programs))`.** Add our executable labels to the distribution’s group of filesystem types. A file will carry one of those labels only after the administrator assigns it.
-10. **Line 10, the `allow` statement.** Read it as a sentence: “A container runtime may access a lab program file to launch it.” The first name, `container_runtime_domain`, is the **actor**. The second, `ch20_programs`, selects the **target**. `file` means a regular file. The permissions let the runtime inspect metadata (`getattr`), open the file (`open`), read bytes (`read`), map it into memory (`map`) and use it as executable content (`execute`). Step 2 supplies the distinct rule for what the running Python workload may start.
-11. **Line 11 is blank.** It separates the setup above from the restrictions below.
-12. **Line 12, the second comment.** The next three `deny` statements all begin with our workload group. That first argument determines *whose* permissions are restricted.
-13. **Line 13, `(typeattribute ch20_all)`.** Declare another group name. We need a way to say “whichever type the target has.”
-14. **Line 14, `(typeattributeset ch20_all (all))`.** Fill that group with every type in the compiled policy. In the following rules it is the **target** group. The **actor** stays limited to our workloads.
-15. **Line 15, `deny … process (transition dyntransition)`.** Remove permission for a workload to enter another domain by starting a program (`transition`) or to switch its current domain directly (`dyntransition`). The runtime can still launch the workload into its initial domain because the runtime is a different actor.
-16. **Line 16, `deny … file (relabelfrom relabelto)`.** Remove permission for a workload to change a regular file’s SELinux type. `relabelfrom` concerns the old label and `relabelto` the new one. A compromised service should have no authority to label its preferred program as approved.
-17. **Line 17, `deny … ch20_programs …`.** Protect the approved files from the workloads. `write` changes bytes, `append` adds bytes at the end, `setattr` changes attributes such as mode, `unlink` removes a directory entry, `rename` moves or renames it, and `link` creates another hard link. Here the target is specifically the approved programs. The later read-only bind mount adds a second layer of protection.
+Read the declarations and rules as groups:
+
+1. `ch20_domains` names the workload domains; `ch20_programs` names their approved executable file types. `domain`, `container_domain`, `container_user_domain`, `container_system_domain` and `process_user_target` connect the subjects to Debian's existing process policy.
+2. `mcs_constrained_type` keeps category checks on the workloads. `container_net_domain` supplies the SELinux network interface; it does not create a Podman network or publish a port.
+3. `file_type` identifies the approved program labels as filesystem types. Separate rules let `container_engine_domain` and `conmon_domain` read and launch those files. The engine's file `ioctl` permission is needed by the measured Debian runtime. These are launcher permissions; the next fragment defines what the application may execute.
+4. The `deny` rules apply only to `ch20_domains`. They prevent domain changes and file relabeling, and protect the approved program bytes. `ch20_all` is the target set, not a grant to all actors.
 
 ## 2. Write the Python rule
 
-**Tab A · VM administrator (almalinux)**
+**Tab A · VM administrator (debian)**
 
 <div class="numbered-policy heredoc">
 
@@ -193,7 +183,7 @@ These rules distinguish direct program starts. A permitted Python interpreter ca
 
 The Go server implements its own health-check mode. Starting the server and running its health check both require the same labelled binary. It needs no extra shell or HTTP client executable.
 
-**Tab A · VM administrator (almalinux)**
+**Tab A · VM administrator (debian)**
 
 ```bash
 sed 's/ch20_python/ch20_go/g; s/ch20_except_python/ch20_except_go/g' \
@@ -237,7 +227,7 @@ Trace three names in your new fragment: the subject `ch20_go_t`, the approved fi
 
 The counter has two processes. The front end runs Python, so it can reuse the Python domain. The database runs `redis-server` under a new domain. Redis commands such as `GET` and `INCR` are messages to that running server. Redis authorizes them with its own ACL.
 
-**Tab A · VM administrator (almalinux)**
+**Tab A · VM administrator (debian)**
 
 ```bash
 sed 's/ch20_python/ch20_redis/g; s/ch20_except_python/ch20_except_redis/g' \
@@ -245,7 +235,7 @@ sed 's/ch20_python/ch20_redis/g; s/ch20_except_python/ch20_except_redis/g' \
 cmp "$draft/30-redis.cil" "$src/policy/30-redis.cil"
 cat "$draft/00-common.cil" "$draft/10-python.cil" "$draft/20-go.cil" \
     "$draft/30-redis.cil" > "$draft/ch20_counter.cil"
-sudo semodule -X 400 -i "$draft/ch20_counter.cil"
+sudo bash ~/code/scripts/install-course-policy.sh "$draft/ch20_counter.cil"
 sesearch -A -s ch20_python_t -t ch20_python_exec_t -c file -p execute_no_trans
 sesearch -A -s ch20_go_t -t ch20_python_exec_t -c file -p execute_no_trans
 ```
@@ -311,7 +301,7 @@ podman build --pull=never -t localhost/ch20-web:lab -f Containerfile .
 
 Record the Redis digest resolved on your VM. The web build adds the Python Redis client and the counter application. Reserve the `ch20-` names for this exercise; check any existing chapter tags, secrets or units before reusing them.
 
-**Tab A · VM administrator (almalinux)**
+**Tab A · VM administrator (debian)**
 
 ```bash
 cd "$src"
@@ -322,7 +312,7 @@ bash prepare-programs.sh
 <details>
 <summary>Read the administrator’s three commands and the helper they run</summary>
 
-- `cd "$src"` returns to the reviewed examples in almalinux’s checkout. `cat` displays the script for review. `bash` executes it.
+- `cd "$src"` returns to the reviewed examples in debian’s checkout. `cat` displays the script for review. `bash` executes it.
 - Inside the helper, `sudo mkdir` creates the destination under administrator control. `id -u barnbarn` finds the workload account’s numeric UID so the helper can address its runtime directory.
 - Each call to `copy_program` supplies a short name, an image and a path in that image. A disposable rootless container reads the executable with `/bin/cat`. The pipe carries those bytes to `sudo tee`, which writes the host copy. The redirection keeps binary data out of the terminal.
 - `chmod 0755` makes the copy readable and executable for the lab UID. `chcon -t` chooses its program-specific SELinux type; `-l s0` selects the level for this shared executable. `ls -lZ` displays the mode, owner and context together. Check all three rows before launching a probe.
@@ -471,15 +461,15 @@ podman port ch20-db
 
 The setup creates a random password in the rootless secret store and a separate Redis configuration containing its hash. The database’s default user is disabled. The application user can get and increment only `ch20:clicks`. Expect two active units, the `ch20_python_t` and `ch20_redis_t` domains, a loopback mapping for the web service, and no published mapping for Redis.
 
-**Tab C · workstation.** Open a third terminal tab on your workstation. Set `ALMAHOST` in that tab as in [the introduction](introduction.md#connect-to-your-vm). This SSH connection forwards the browser port and stays open until you press Ctrl-C:
+**Tab C · workstation.** Open a third terminal tab on your workstation. Set `DEBIANHOST` in that tab as in [the introduction](introduction.md#connect-to-your-vm). This SSH connection forwards the browser port and stays open until you press Ctrl-C:
 
 ```bash
 cd ~/code/pooo
 ssh -N -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=yes \
-    -L 127.0.0.1:18082:127.0.0.1:18082 "almalinux@${ALMAHOST:?Set ALMAHOST first}"
+    -L 127.0.0.1:18082:127.0.0.1:18082 "debian@${DEBIANHOST:?Set DEBIANHOST first}"
 ```
 
-`ssh -N` keeps a connection open solely for forwarding. `ExitOnForwardFailure=yes` reports failure to set up the forward; `StrictHostKeyChecking=yes` requires the verified VM host key. Read `-L` from left to right: listen on workstation loopback port 18082, then ask the SSH server on the VM selected by `ALMAHOST` to connect to **its own** loopback port 18082. The web browser uses the workstation end.
+`ssh -N` keeps a connection open solely for forwarding. `ExitOnForwardFailure=yes` reports failure to set up the forward; `StrictHostKeyChecking=yes` requires the verified VM host key. Read `-L` from left to right: listen on workstation loopback port 18082, then ask the SSH server on the VM selected by `DEBIANHOST` to connect to **its own** loopback port 18082. The web browser uses the workstation end.
 
 Open **http://127.0.0.1:18082/** in your workstation browser. On a fresh database you should see **0**. Click **Increase by one** to get **1**. Refresh: the count should still be **1**. Click again to get **2**. After the browser checks, press Ctrl-C in tab C to close the tunnel. Use tabs B and A for cleanup below.
 
@@ -567,7 +557,7 @@ The first line deletes the four named Quadlet source files; `-f` tolerates ones 
 
 If you pulled the upstream Redis tag solely for this exercise, you can also remove that reference with `podman rmi --no-prune docker.io/library/redis:7.4-bookworm`.
 
-**Tab A · VM administrator (almalinux)**
+**Tab A · VM administrator (debian)**
 
 ```bash
 fixture=/var/tmp/ch20-programs
@@ -599,10 +589,10 @@ If the listing was empty, skip the removal command. Verify the final state:
 
 ```bash
 sudo semodule -lfull | awk '$2 == "ch20_counter"'
-getenforce
+/usr/sbin/getenforce
 ```
 
-Read the last checks in order: the first listing identifies the module, `-X 400 -r` removes the copy at priority 400, and the repeated listing checks whether any copy remains. Finally `getenforce` confirms the VM’s current enforcement mode.
+Read the last checks in order: the first listing identifies the module, `-X 400 -r` removes the copy at priority 400, and the repeated listing checks whether any copy remains. Finally `/usr/sbin/getenforce` confirms the VM’s current enforcement mode.
 
 Expect an empty module search and `Enforcing`. Your draft remains in the directory printed by `echo "$draft"` for comparison with the source. [Recorded VM outcomes](16-vm-handoff.md#runtime-evidence) distinguish the tests run on the lab guest from the deployment design.
 
@@ -691,7 +681,7 @@ Use the same image and the same upstream handler for both runs. First see what t
 
 ```bash
 podman run -d --name ch20-verybad-before --pull=never --network none \
-    --userns=keep-id:uid=10001,gid=10001 --user 10001:10001 \
+    --user 10001:10001 \
     --security-opt no-new-privileges --cap-drop ALL --read-only --read-only-tmpfs=false \
     --tmpfs /work:rw,noexec,nosuid,nodev,size=8m,mode=1777 \
     --umask 0077 --pids-limit 64 --memory 192m --cpus 0.5 --http-proxy=false \
@@ -737,20 +727,20 @@ podman rm -f ch20-verybad-before
 
 ### Turn the inventory into SELinux rules
 
-Here is the complete `examples/verybad/vb20.cil` file that the next step installs. Read the rules from top to bottom. To follow the same line numbers in **tab A** on the VM, run `nl -ba ~/code/examples/verybad/vb20.cil`.
+Here is the complete `examples/verybad/debian-13/vb20.cil` file that the next step installs. Read the rules from top to bottom. To follow the same line numbers in **tab A** on the VM, run `nl -ba ~/code/examples/verybad/debian-13/vb20.cil`.
 
 <div class="numbered-policy">
 
 ```text
-{{#include ../examples/verybad/vb20.cil}}
+{{#include ../examples/verybad/debian-13/vb20.cil}}
 ```
 
 </div>
 
-1. **Name the actor and objects, lines 1–16.** Line 2 names the running process. Line 3 allows the system role to use it. Lines 4–8 give it the existing container, MCS and networking policy memberships. Lines 9–13 distinguish the server binary, date binary, libraries, release data, and runtime data. Lines 14–16 collect those labels into a set and identify them as file types. Declaring a type creates a policy name. Applying it to an actual file is a later step.
-2. **Distinguish startup from the next exec, lines 18–34.** Lines 19–23 let the launcher and workload read and map the trusted code. Line 24 grants `entrypoint` on the server when starting in `vb20_t`. Line 25 grants `execute_no_trans` on date when the server is *already* in that domain. Lines 26–31 remove inherited grants on every other target for each operation. This is why the loader can participate in ELF startup while the app cannot directly launch the loader. Lines 32–34 exclude runtime data and ordinary image files from executable mappings.
-3. **Describe one read and one writable directory, lines 36–48.** Line 37 permits reading the release data. Lines 38–39 permit directory traversal and let the app add a name in its private work directory. Directory permission alone cannot create a writable file. Line 40 assigns new regular files the work type, and line 41 grants the corresponding file operations. Lines 42–44 remove inherited data reads and mappings for other regular-file types. Lines 45–48 remove file writes and directory mutations outside the work type.
-4. **Keep those decisions in force, lines 50–60.** Lines 51–53 cover all target types and prevent the app from switching domain or creating executable anonymous memory. Lines 54–56 prevent relabeling, linking or rearranging the files and directories. Lines 57–60 remove creation of FIFOs, socket files and device nodes. The rules govern regular-file contents separately from the pipes and sockets the server needs for output and HTTP.
+1. **Name the actor and objects.** `vb20_t` is the process domain. Debian's container attributes supply its baseline behavior while `mcs_constrained_type` retains private-category checks. Five file types distinguish server, date, libraries, release information and writable notes.
+2. **Distinguish startup from later execution.** `entrypoint` selects the initial server. `execute_no_trans` permits date to start inside the existing domain. The corresponding `deny` rules remove inherited grants on other files, including the byte-identical date-control copy.
+3. **Restrict data operations.** Only the five listed file types are readable. The work directory permits adding a name; a type transition gives new files `vb20_work_t`. Writes and directory mutations outside that type are removed.
+4. **Preserve the decisions.** Further denials prevent domain changes, relabeling, executable anonymous memory, rearranging protected files and creating device nodes, FIFOs or socket files. Pipes and network sockets have their own classes and remain subject to the base policy.
 
 ### Give the real files their types, then start the service
 
@@ -782,7 +772,7 @@ cd ~/code/examples/verybad
 bash create.sh
 ```
 
-Creating the container reserves a private MCS category pair. The helper sets UID/GID 10001, drops capabilities, uses the default seccomp profile, sets no-new-privileges, bounds memory, CPU and PIDs, and runs that root filesystem read-only. With `--rootfs`, Podman uses the directory contents directly, so the command explicitly sets the image’s working directory, environment and server entrypoint. It maps the workload account to UID 10001 so ordinary Unix ownership also permits writing its tmpfs.
+Creating the container reserves a private MCS category pair. The helper sets UID/GID 10001, drops capabilities, uses the default seccomp profile, sets no-new-privileges, bounds memory, CPU and PIDs, and runs that root filesystem read-only. With `--rootfs`, Podman uses the directory contents directly, so the command explicitly sets the image’s working directory, environment and server entrypoint. It uses the default subordinate-ID mapping. The preparation helper computes the host UID/GID corresponding to payload 10001 and gives that identity ownership of the tmpfs.
 
 **Tab A · VM administrator**
 
@@ -854,7 +844,7 @@ For a second exec control, keep the HTTP request, executable bytes, owner and Un
     req -o /dev/null -w '%{http_code}\n' "$base/exec/date"
 )
 req -f "$base/exec/date"
-sudo ausearch --input /var/log/audit/audit.log -m AVC -ts recent -i | grep vb20_t
+sudo ausearch --input-logs --input /var/log/audit/audit.log -m AVC -ts recent -i | grep vb20_t
 ```
 
 The changed label should produce HTTP 500 and restoring it should make the date work again. Match the request time and target filename against the audit records. If an interpreted search misses a record, inspect the raw log with `sudo grep 'avc:  denied' /var/log/audit/audit.log | grep vb20_t | tail -20`. The Rocket worker thread can appear as `rocket-worker-t`. Unrelated startup reads of proc files can appear in the same interval.
@@ -866,7 +856,7 @@ The changed label should produce HTTP 500 and restoring it should make the date 
 | Overwrite `readonly-control` | `vb20_t` → `vb20_release_t`, class `file`, denied `write`. |
 | Launch the relabeled copy of date | `vb20_t` → `vb20_server_t`, class `file`, denied `execute_no_trans`. |
 
-In the private-rootfs replay, events 4962, 4969, 4976 and 5001 matched these four rows in order. Record the event numbers and private categories from your own run. In an enforcing event, `permissive=0`. If a positive control fails, check the process label, file label, category pair and Unix ownership before interpreting the negative control. If you cannot match an event, record the HTTP observation and leave its cause unresolved.
+In the Debian candidate 8 private-rootfs replay, events 115434, 115435, 115436 and 115437 matched these four rows in order. Record the event numbers and private categories from your own run. In an enforcing event, `permissive=0`. If a positive control fails, check the process label, file label, category pair and Unix ownership before interpreting the negative control. If you cannot match an event, record the HTTP observation and leave its cause unresolved.
 
 </details>
 
@@ -887,9 +877,10 @@ cd ~/code/examples/verybad
 sudo ls -laZ /var/tmp/vb20-lab
 findmnt --mountpoint /var/tmp/vb20-lab/work
 sudo semodule -lfull | awk '$2 == "vb20"'
-review=$(mktemp -d)
-(cd "$review" && sudo semodule -X 400 --cil -E vb20)
-sudo cmp "$review/vb20.cil" vb20.cil
+review=$(sudo mktemp -d /etc/selinux/sunet-pooo/review-XXXXXXXX)
+sudo chcon -t semanage_store_t "$review"
+sudo sh -c 'cd "$1" && semodule -X 400 --cil -E vb20' sh "$review"
+sudo cmp "$review/vb20.cil" debian-13/vb20.cil
 ```
 
 After confirming the priority-400 copy matches, run:
@@ -898,8 +889,10 @@ After confirming the priority-400 copy matches, run:
 sudo umount /var/tmp/vb20-lab/work &&
     sudo rm -r --one-file-system -- /var/tmp/vb20-lab &&
     sudo semodule -X 400 -r vb20
+sudo rm -- "$review/vb20.cil"
+sudo rmdir "$review"
 sudo semodule -lfull | awk '$2 == "vb20"'
-getenforce
+/usr/sbin/getenforce
 ```
 
-Expect an empty module listing and `Enforcing`. The [VM handoff](16-vm-handoff.md) and `validation/VM-RESULTS.md` distinguish observed results from the controls you should repeat on your own system.
+Expect an empty module listing and `Enforcing`. The [VM handoff](16-vm-handoff.md) and `validation/DEBIAN-RESULTS.md` distinguish observed results from the controls you should repeat on your own system.

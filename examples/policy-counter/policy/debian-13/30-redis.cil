@@ -1,0 +1,10 @@
+; Debian 13 default-policy variant.
+(type ch20_redis_t)
+(type ch20_redis_exec_t)
+(roletype system_r ch20_redis_t)
+(typeattributeset ch20_domains (ch20_redis_t))
+(typeattributeset ch20_programs (ch20_redis_exec_t))
+(allow ch20_redis_t ch20_redis_exec_t (file (getattr open read map execute entrypoint execute_no_trans)))
+(typeattribute ch20_except_redis)
+(typeattributeset ch20_except_redis (not ch20_redis_exec_t))
+(deny ch20_redis_t ch20_except_redis (file (entrypoint execute_no_trans)))

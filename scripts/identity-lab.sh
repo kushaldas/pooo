@@ -2,8 +2,9 @@
 # Workstation entry point. Only loopback listeners are forwarded.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-machine="almalinux@${ALMAHOST:?Set ALMAHOST to your VM hostname or IP address}"
+machine="debian@${DEBIANHOST:?Set DEBIANHOST to your VM hostname or IP address}"
 args=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=8)
+if [[ -n ${LAB_KNOWN_HOSTS:-} ]]; then args+=(-o "UserKnownHostsFile=$LAB_KNOWN_HOSTS"); fi
 if [[ -n ${LAB_KEY:-} ]]; then args+=(-i "$LAB_KEY" -o IdentitiesOnly=yes); fi
 remote() { ssh "${args[@]}" "$machine" "$@"; }
 workload='sudo /usr/local/sbin/barnbarn-run'
@@ -12,10 +13,10 @@ for port in 18443 18444 18445; do forwards+=(-L "127.0.0.1:$port:127.0.0.1:$port
 case ${1:-install} in
   install)
     remote 'sudo -n true && id barnbarn >/dev/null'
-    tar --exclude='.venv' --exclude='._*' --exclude='__pycache__' --exclude='.pytest_cache' -czf - examples/tunnelbana |
+    tar --exclude='.venv' --exclude='._*' --exclude='__pycache__' --exclude='.pytest_cache' -czf - examples/tunnelbana scripts/allow-course-images.py scripts/install-course-policy.sh |
       remote 'mkdir -p ~/code && tar xzf - -C ~/code'
     remote 'cd ~/code && tar cf - examples/tunnelbana | sudo /usr/local/sbin/barnbarn-run tar xf - -C code'
-    remote 'bash ~/code/examples/tunnelbana/install-policy.sh'
+    remote 'sudo python3 ~/code/scripts/allow-course-images.py && bash ~/code/examples/tunnelbana/install-policy.sh'
     remote "$workload bash /home/barnbarn/code/examples/tunnelbana/install-services.sh"
     ;;
   forward) exec ssh "${args[@]}" "${forwards[@]}" -N "$machine" ;;

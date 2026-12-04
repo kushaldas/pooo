@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Run as almalinux. Read the approved executable from almalinux's own rootless image.
+# Run as debian. Read the approved executable from debian's own rootless image.
 set -euo pipefail
 cd ~/code/examples/tunnelbana
-[[ $(id -un) == almalinux && $(getenforce) == Enforcing && $(uname -m) == x86_64 ]]
+[[ $(id -un) == debian && $(/usr/sbin/getenforce) == Enforcing && $(uname -m) == x86_64 ]]
 mkdir -p ~/.local/state/training
 exec 9>~/.local/state/training/ch21-policy.lock
 flock 9
@@ -33,13 +33,14 @@ stage_program "$rp_base" /usr/local/bin/python3.13 rp-python
 for module in ch21_tunnelbana ch21_python; do
   if sudo semodule -lfull | awk -v name="$module" '$1 == 400 && $2 == name {found=1} END {exit !found}'; then
     (cd "$stage" && sudo semodule -X 400 --cil -E "$module" >/dev/null)
-    sudo cmp "$module.cil" "$stage/$module.cil"
+    sudo cmp "debian-13/$module.cil" "$stage/$module.cil"
   else
-    sudo semodule -X 400 -i "$module.cil"
+    sudo bash ../../scripts/install-course-policy.sh "debian-13/$module.cil"
   fi
 done
 dest=/var/lib/ch21-tunnelbana
 sudo install -d -m 0755 "$dest"
+sudo chcon -t container_file_t -l s0 "$dest"
 install_program() {
   local name=$1 file_type=$2
   sudo install -m 0555 "$stage/$name" "$dest/$name.new"

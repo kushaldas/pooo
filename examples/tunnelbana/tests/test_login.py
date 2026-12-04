@@ -18,6 +18,7 @@ def browser():
     home = Path(os.environ["CH21_TEST_HOME"])
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
+            executable_path=os.environ.get("CH21_CHROMIUM"),
             env={**os.environ, "HOME": str(home)},
             args=["--host-resolver-rules=MAP *.pooo.test 127.0.0.1", "--no-proxy-server"],
         )

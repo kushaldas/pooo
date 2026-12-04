@@ -98,38 +98,25 @@ An empty result means the audit search found no matching record in this window. 
 sudo semanage permissive -l
 ```
 
-Example output (excerpt) · exit 0
+Observed on the Debian validation guest: exit 0 with no output. No domain
+was listed as permissive. On your VM, investigate any listed workload domain;
+global enforcing mode alone does not exclude a domain-level exception.
 
-```text
-Builtin Permissive Types
-dhcpc_hook_t
-systemd_hibernate_resume_t
-systemd_zram_generator_t
-go_fdo_server_t
-…
-virtsecretd_t
-bootupd_t
-```
-
-The headings distinguish local permissive overrides from policy-supplied permissive types. Check specifically for the workload domain when investigating an unexpected success.
+Check specifically for the workload domain when investigating an unexpected success. Do not copy a permissive-type list from another distribution.
 
 **VM · administrator**
 
 ```bash
-getsebool -a | grep '^container_'
+/usr/sbin/getsebool -a | grep '^container_'
 ```
 
 Example output (excerpt) · exit 0
 
 ```text
-container_can_execstack --> off
-container_connect_any --> off
 container_manage_cgroup --> off
 container_manage_public_content --> off
-container_modify_selinux_labels --> off
-…
-container_use_xserver_devices --> off
-container_user_exec_content --> on
+container_mounton_non_security --> off
+container_read_public_content --> off
 ```
 
 Each line pairs a policy boolean with its current setting. For example, container_manage_cgroup being off means its conditional rules are inactive.
@@ -174,7 +161,7 @@ ls -liZ "$HOME/container-lab/mcs-private/canary"
 
 Generic container policy is a useful baseline. An application-specific domain can further constrain object access, but this is an optional policy-engineering exercise after the standard labs pass. Do not claim the book's baseline has a custom policy: it uses the installed container policy and MCS.
 
-First write the required access contract: content reads, scratch writes, network use, and no host device access. Export a reviewed inspection of the container without secrets. If the distribution supplies a compatible `udica` package, it can help generate a candidate policy from container inspection data. Confirm support with `dnf info udica` and the installed manual; it is not a mandatory dependency of this course.
+First write the required access contract: content reads, scratch writes, network use, and no host device access. Export a reviewed inspection of the container without secrets. If the distribution supplies a compatible `udica` package, it can help generate a candidate policy from container inspection data. Confirm support with `apt-cache policy udica` and the installed manual; it is not a mandatory dependency of this course.
 
 Treat generated policy as source for review, not an approval decision. Understand every type/attribute and allow rule, use the installed container-policy interfaces, and verify that the new process type remains subject to the intended MCS constraints. A custom domain that accidentally loses category constraints can make isolation worse even if its name sounds restrictive.
 

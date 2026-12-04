@@ -1,11 +1,11 @@
 default:
     @just --list
 
-# Open an interactive shell on the VM as the almalinux administrator.
+# Open an interactive shell on the VM as the debian administrator.
 ssh:
     bash scripts/deploy-lab.sh ssh
 
-# Provision the AlmaLinux guest, build both images and start the user services.
+# Provision the Debian guest, build both images and start the user services.
 deploy:
     bash scripts/deploy-lab.sh
 
@@ -48,7 +48,7 @@ facts:
 rollback:
     bash scripts/deploy-lab.sh rollback
 
-# Update the lab runtime RPMs from the configured AlmaLinux repositories.
+# Explain how to select an explicit runtime candidate (no unpinned upgrade).
 update-runtime:
     bash scripts/deploy-lab.sh update-runtime
 

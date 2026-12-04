@@ -2,8 +2,23 @@
 # Run as root from the VM administrator's trusted checkout.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[[ $EUID == 0 && $(getenforce) == Enforcing ]]
-dnf -y install podman shadow-utils util-linux passt container-selinux fuse-overlayfs
+. /etc/os-release
+[[ $EUID == 0 ]]
+case "$ID:${VERSION_ID%%.*}" in
+  debian:13)
+    [[ $(/usr/sbin/getenforce) == Enforcing ]]
+    # Chapter 2 installs the signed SUNET APT packages first.
+    # Never silently substitute Debian's older runtime during a parity exercise.
+    for package in sunet-podman sunet-buildah sunet-skopeo sunet-passt sunet-conmon sunet-crun sunet-netavark sunet-aardvark-dns sunet-containers-common; do
+      [[ $(dpkg-query -W -f='${db:Status-Status}' "$package") == installed ]]
+    done
+    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' sunet-containers-common)" ge 0.70.0-6~sunet13.1 || {
+      echo 'The Debian course requires sunet-containers-common >= 0.70.0-6~sunet13.1; install the complete SUNET APT runtime from chapter 2.' >&2; exit 1;
+    }
+    apt-get install -y passwd login util-linux uidmap dbus-user-session fuse-overlayfs
+    ;;
+  *) echo "Unsupported workload host: $ID $VERSION_ID" >&2; exit 1 ;;
+esac
 if ! getent passwd barnbarn >/dev/null; then
   useradd --user-group --create-home --shell /usr/sbin/nologin barnbarn
 fi
@@ -28,3 +43,6 @@ for helper in bb mgr barnbarn-run; do
 done
 loginctl enable-linger barnbarn
 systemctl start "user@$(id -u barnbarn).service"
+# Supplied by the pinned sunet-containers-common package. This explicitly
+# enrolls this account in the measured Debian runtime policy and boot labels.
+/usr/libexec/sunet-podman/configure-runtime

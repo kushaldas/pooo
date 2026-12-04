@@ -205,7 +205,7 @@ date '+%F %T %z'
 
 Expect `Permission denied` and status 1. If the command prints the fake record, the negative control failed. Recheck the two process labels and the file label from step 1, and check that the second mount omitted both `:z` and `:Z`.
 
-**3. Look up that attempt.** In a second workstation terminal, run `just ssh` to open an `almalinux` administrator shell. Run the search below **on the VM**, soon after the attempt.
+**3. Look up that attempt.** In a second workstation terminal, run `just ssh` to open an `debian` administrator shell. Run the search below **on the VM**, soon after the attempt.
 
 **VM · administrator**
 
@@ -249,7 +249,7 @@ Use the permission in **your** record. For example, if it says `{ search }` and 
 ```bash
 systemctl is-active auditd
 sudo auditctl -s
-getenforce
+/usr/sbin/getenforce
 ```
 
 Look for an active audit service, enabled auditing, the `lost` counter and `Enforcing`. A rising loss counter means records are being dropped. Even a zero counter does not guarantee that policy logged this particular denial. Check the VM time against the search window. If no event matches after the timed retry, record the failed read and leave the audit fields unresolved. The matching-level read in step 3 of the chapter provides a separate control.
@@ -379,7 +379,7 @@ This lab changes the configuration as the trusted container owner. An attacker c
 
 </details>
 
-Reference: [RHEL 10 MCS concepts](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/using_selinux/using-multi-category-security-mcs-for-data-confidentiality).
+Reference: [Debian SELinux principles](https://www.debian.org/doc/manuals/debian-handbook/sect.selinux.en.html). Use the loaded Debian policy and this chapter’s AVC controls to establish the category constraints on your VM.
 
 <details>
 <summary>Predict the three reads</summary>

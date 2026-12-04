@@ -2,7 +2,7 @@
 
 ## Project goal
 
-Build and maintain an mdBook course for an AlmaLinux 10 host, teaching Podman,
+Build and maintain an mdBook course for a Debian 13 host, teaching Podman,
 systemd Quadlet, SELinux type enforcement and Multi-Category Security (MCS),
 and complementary host/container hardening. Assume the web application may be
 compromised and teach how to contain its authority and limit damage.
@@ -64,23 +64,26 @@ test that prediction, and explain which control produced the result.
   10001, private labelled mounts, read-only root/content, dropped capabilities,
   no-new-privileges, default seccomp, bounded resources, and loopback publishing.
 - Keep production parity gaps and version-dependent behavior explicit. The
-  installed AlmaLinux manuals and Quadlet generator are the compatibility gate.
+  installed Debian SUNET package manuals and Quadlet generator are the compatibility gate.
 
 ## Files and commands
 
-- `examples/podman2/`: released podman2 helpers, unchanged Caddy profile and CIL,
-  and the administrator exercises for chapters 22 and 23.
+- `examples/podman2/`: podman2 helpers, original Caddy profile and CIL,
+  explicit Debian policy variants, and the administrator exercises for chapters 22 and 23.
 - `scripts/setup-barnbarn.sh`: locked workload account, linger and operator wrappers.
 - `book.toml`: mdBook configuration.
-- `src/SUMMARY.md` defines the reading order for the introduction, SELinux primer
-  and numbered chapters.
+- `src/SUMMARY.md` defines the reading order. Chapter 1 uses host-only commands;
+  chapter 2 installs Podman and SELinux before the host-only primer. Container
+  inspection follows startup in chapter 4; two-service comparisons follow the
+  Go deployment in chapter 18. Do not add a lab before its prerequisites.
 - `src/`: editable course sources.
 - `examples/web/`: Debian 13 Dockerfile for the Python standard-library server.
 - `examples/quadlet/`: reference container and optional backend network.
 - `scripts/check_book.py`: local links, includes, and markup checks.
 - `scripts/collect-host-info.sh`: read-only Linux/Podman inventory.
-- `scripts/install-alma-sudo.sh`: remote administrator bootstrap.
-- `validation/VM-RESULTS.md`: actual runtime evidence and unresolved checks.
+- `scripts/install-debian-sudo.sh`: remote administrator bootstrap.
+- `validation/DEBIAN-RESULTS.md`: Debian runtime evidence and unresolved checks.
+- `validation/VM-RESULTS.md` and `validation/COMMANDS.md`: historical AlmaLinux evidence; do not rewrite it as Debian output.
 - `book/`: generated HTML; edit sources instead.
 - `dist/`: release archives; regenerate after relevant source changes.
 
@@ -89,7 +92,7 @@ The workstation justfile deploys and verifies the VM lab. Run authoring checks f
 ```sh
 python3 scripts/check_book.py
 mdbook build
-bash -n scripts/collect-host-info.sh scripts/install-alma-sudo.sh
+bash -n scripts/collect-host-info.sh scripts/install-debian-sudo.sh
 python3 -m py_compile scripts/check_book.py
 ```
 
@@ -105,8 +108,7 @@ above passed during initial authoring; they do not validate Podman or SELinux.
 ## SUNET comparison
 
 The user explicitly authorized reading `../puppet-sunet`. Use that checkout to
-understand `manifests/dockerhost2.pp` and its templates/dependencies. Do not modify
-that separate project unless requested.
+understand `manifests/dockerhost2.pp` and its templates/dependencies. The approved Debian parity plan also authorizes modifications to that separate project; preserve its AlmaLinux support.
 
 Chapter 18 records the reviewed clean revision:
 `a522ef072b2c3c1bfeb7a5b8f83a8be055d3a7a5`.
@@ -120,7 +122,7 @@ Differentiate implemented training examples from production design work.
 
 ## Remote machine
 
-Use the workstation environment variable `ALMAHOST` for every remote lab operation. It contains the x86_64 VM hostname or IP address only. Connect as `almalinux` using `"almalinux@${ALMAHOST:?Set ALMAHOST first}"`. Run recipes from the course root so the configured direnv shell hook can load the local `.envrc`. In a noninteractive shell, use `direnv exec . just verify` (or the requested recipe) with the approved `.envrc`. If the variable is missing or empty, stop before connecting. Use a verified SSH host key and a bounded timeout. Start with read-only account, OS, architecture and enforcement checks. The install scripts bootstrap passwordless sudo for almalinux from the supplied password file. Keep credentials out of argv, logs and archives. Keep the non-sudo barnbarn workload account and its Podman store separate. Avoid broad prunes, destructive resets, firewall changes that could lock out access and unrequested reboots.
+Use the workstation environment variable `DEBIANHOST` for every remote lab operation. It contains the x86_64 VM hostname or IP address only. Connect as `debian` using `"debian@${DEBIANHOST:?Set DEBIANHOST first}"`. Run recipes from the course root so the configured direnv shell hook can load the local `.envrc`. In a noninteractive shell, use `direnv exec . just verify` (or the requested recipe) with the approved `.envrc`. If the variable is missing or empty, stop before connecting. Use a verified SSH host key and a bounded timeout. Start with read-only account, OS, architecture and enforcement checks. Chapter 2 installs the SUNET runtime from the podman organization’s signed APT repository and activates Debian default-policy SELinux before deployment. The install scripts can bootstrap passwordless sudo for debian from a supplied password file. Keep credentials out of argv, logs and archives. Keep the non-sudo barnbarn workload account and its Podman store separate. Avoid broad prunes, destructive resets, firewall changes that could lock out access and unrequested reboots.
 
 ## Credentials and deliverables
 
@@ -128,7 +130,7 @@ Keep the local `.envrc`, `.direnv/`, macOS metadata (`.DS_Store` and `._*`), `.l
 state, raw sensitive inventory, Python caches, and temporary files from release
 archives. Use disposable identities for the login lab.
 
-The existing archive is `dist/almalinux-podman-training.zip`, containing editable
+The historical archive is `dist/almalinux-podman-training.zip`, containing editable
 sources and rendered HTML. The initial persistent upload failed with a missing
 destination-folder error; the local files remain intact. Do not claim that an
 upload succeeded. Include this AGENTS.md in future source archives.

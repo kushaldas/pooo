@@ -15,6 +15,7 @@ import graphlib
 import hashlib
 import json
 import os
+import platform
 import pwd
 import re
 import subprocess
@@ -272,6 +273,14 @@ def install_policy(records, apply, check_dependencies=True):
         save(path, data)
         changed.append(path)
     if changed:
+        # Debian semodule mmaps its input and does not grant map on var_lib_t.
+        # These root-owned CIL sources are policy-store data; label only this
+        # managed directory before loading modules on Debian.
+        if platform.freedesktop_os_release().get("ID") == "debian":
+            require(platform.freedesktop_os_release().get("VERSION_ID") == "13", "unsupported Debian policy host")
+            context(BASE / "policy", "semanage_store_t", "s0", apply, tree=True)
+            for path in changed:
+                context(path, "semanage_store_t", "s0", apply)
         run("semodule", "-X", "400", "-i", *changed)
     # The cache key covers the live kernel policy and every requested grant.
     expected = {domain: p["executables"] for domain, p in domains.items()}

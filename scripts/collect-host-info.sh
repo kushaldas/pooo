@@ -11,9 +11,9 @@ report date -u
 report cat /etc/os-release
 report uname -a
 report id
-report getenforce
-report sestatus
-report rpm -q podman container-selinux selinux-policy-targeted systemd crun conmon
+report /usr/sbin/getenforce
+report /usr/bin/sestatus
+report dpkg-query -W sunet-podman sunet-containers-common selinux-policy-default systemd sunet-crun sunet-conmon sunet-passt
 report findmnt -no FSTYPE /sys/fs/cgroup
 report df -hT
 report free -h

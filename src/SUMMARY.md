@@ -2,12 +2,11 @@
 
 [Start here](introduction.md)
 
-[SELinux from the first label to a diagnosed denial](00-selinux-primer.md)
-
 # Foundations
 
 - [1. Threat model and security boundaries](01-threat-model.md)
-- [2. Prepare and inventory AlmaLinux 10](02-host.md)
+- [2. Prepare and inventory Debian 13](02-host.md)
+- [SELinux from the first label to a diagnosed denial](00-selinux-primer.md)
 - [3. Rootless users and UID mapping](03-rootless.md)
 - [4. Build and run the training application](04-first-container.md)
 
@@ -31,6 +30,7 @@
 
 # Reference
 
+- [Debian port and validation status](02-debian-host.md)
 - [17. Sources, compatibility, and glossary](17-reference.md)
 - [18. SUNET dockerhost2 to Podman and SELinux](18-sunet.md)
 

@@ -23,7 +23,7 @@ case ${1:-verify} in
     done <<<"$rows"
     if [[ $1 == cleanup ]]; then date +%s > "$state/success.tmp"; mv "$state/success.tmp" "$state/success"; fi ;;
   network) exec bash "$HOME/code/scripts/network-lab.sh" ;;
-  facts) podman info --format 'backend={{.Host.NetworkBackend}} rootless={{.Host.Security.Rootless}} runtime={{.Host.OCIRuntime.Name}}'; rpm -q podman crun container-selinux ;;
+  facts) podman info --format 'backend={{.Host.NetworkBackend}} rootless={{.Host.Security.Rootless}} runtime={{.Host.OCIRuntime.Name}}'; dpkg-query -W sunet-podman sunet-crun selinux-policy-default ;;
   remediate)
     for app in web go; do
       streak=$(podman inspect "training-$app" --format '{{.State.Health.FailingStreak}}')
